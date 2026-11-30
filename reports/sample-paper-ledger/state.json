@@ -1,0 +1,46 @@
+{
+  "account": {
+    "cash": 714.7952850400012,
+    "dividends_received": 40.939,
+    "fees_paid": 13.9,
+    "pending": null,
+    "positions": {
+      "AGG": 41,
+      "SPY": 7
+    },
+    "slippage_paid": 4.65379496,
+    "started": true,
+    "trades": 2
+  },
+  "benchmark": "SPY",
+  "benchmark_account": {
+    "cash": 100.80091892200038,
+    "dividends_received": 24.557,
+    "fees_paid": 6.95,
+    "pending": null,
+    "positions": {
+      "SPY": 13
+    },
+    "slippage_paid": 4.955925078,
+    "started": true,
+    "trades": 1
+  },
+  "costs": {
+    "fee_per_trade": 6.95,
+    "min_order_value": 100.0,
+    "slippage": 0.0005
+  },
+  "created": "2026-11-30T20:14:44+00:00",
+  "dry_run": true,
+  "initial_cash": 10000.0,
+  "last_benchmark_equity": 9568.961009922,
+  "last_close": {
+    "AGG": 96.239998,
+    "SPY": 728.320007
+  },
+  "last_date": "2026-11-27",
+  "last_equity": 9758.875252040001,
+  "params": {},
+  "start": "2026-09-01",
+  "strategy": "monthly_rebalance"
+}

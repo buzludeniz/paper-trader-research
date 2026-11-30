@@ -1,0 +1,331 @@
+$ paper-trader paper init monthly_rebalance --start 2026-09-01 --ledger reports/sample-paper-ledger
+paper-trader: SIMULATION ONLY. No broker connection, no real orders.
+Paper account created in reports/sample-paper-ledger: monthly_rebalance, $10,000.00, first day 2026-09-01. Run `paper-trader paper run` after each market close.
+
+$ paper-trader paper run --ledger reports/sample-paper-ledger
+paper-trader: SIMULATION ONLY. No broker connection, no real orders.
+2026-09-01  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,000.00   day +0.00%   since 2026-09-01 +0.00%
+  SPY hold    $10,000.00   day +0.00%   since 2026-09-01 +0.00%
+  Holdings -   cash $10,000.00
+  Fees so far $0.00 over 0 trades; rebalance queued for the next open
+2026-09-02  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,000.42   day +0.00%   since 2026-09-01 +0.00%
+  SPY hold    $10,023.32   day +0.23%   since 2026-09-01 +0.23%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Filled at the open: BUY 7 SPY @ $762.83 (fee $6.95)
+  Filled at the open: BUY 41 AGG @ $96.89 (fee $6.95)
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-03  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,061.00   day +0.61%   since 2026-09-01 +0.61%
+  SPY hold    $10,127.45   day +1.04%   since 2026-09-01 +1.27%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-04  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,042.19   day -0.19%   since 2026-09-01 +0.42%
+  SPY hold    $10,088.71   day -0.38%   since 2026-09-01 +0.89%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-08  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,008.48   day -0.34%   since 2026-09-01 +0.08%
+  SPY hold    $10,033.72   day -0.55%   since 2026-09-01 +0.34%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-09  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,974.54   day -0.34%   since 2026-09-01 -0.25%
+  SPY hold     $9,987.44   day -0.46%   since 2026-09-01 -0.13%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-10  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,916.72   day -0.58%   since 2026-09-01 -0.83%
+  SPY hold     $9,928.03   day -0.59%   since 2026-09-01 -0.72%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-11  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,959.07   day +0.43%   since 2026-09-01 -0.41%
+  SPY hold    $10,012.01   day +0.85%   since 2026-09-01 +0.12%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-14  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,931.51   day -0.28%   since 2026-09-01 -0.68%
+  SPY hold     $9,967.68   day -0.44%   since 2026-09-01 -0.32%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-15  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,905.44   day -0.26%   since 2026-09-01 -0.95%
+  SPY hold     $9,922.31   day -0.46%   since 2026-09-01 -0.78%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-16  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,880.42   day -0.25%   since 2026-09-01 -1.20%
+  SPY hold     $9,878.89   day -0.44%   since 2026-09-01 -1.21%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-17  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,961.59   day +0.82%   since 2026-09-01 -0.38%
+  SPY hold     $9,990.04   day +1.13%   since 2026-09-01 -0.10%
+  Holdings AGG:41 SPY:7   cash $673.86
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-18  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,953.27   day -0.08%   since 2026-09-01 -0.47%
+  SPY hold    $10,002.77   day +0.13%   since 2026-09-01 +0.03%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-21  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,046.19   day +0.93%   since 2026-09-01 +0.46%
+  SPY hold    $10,156.30   day +1.53%   since 2026-09-01 +1.56%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-22  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,046.99   day +0.01%   since 2026-09-01 +0.47%
+  SPY hold    $10,154.74   day -0.02%   since 2026-09-01 +1.55%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-23  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,973.56   day -0.73%   since 2026-09-01 -0.26%
+  SPY hold    $10,082.33   day -0.71%   since 2026-09-01 +0.82%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-24  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,950.29   day -0.23%   since 2026-09-01 -0.50%
+  SPY hold    $10,074.14   day -0.08%   since 2026-09-01 +0.74%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-25  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,986.45   day +0.36%   since 2026-09-01 -0.14%
+  SPY hold    $10,128.35   day +0.54%   since 2026-09-01 +1.28%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-28  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,927.00   day -0.60%   since 2026-09-01 -0.73%
+  SPY hold    $10,053.73   day -0.74%   since 2026-09-01 +0.54%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-29  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,915.08   day -0.12%   since 2026-09-01 -0.85%
+  SPY hold    $10,035.40   day -0.18%   since 2026-09-01 +0.35%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-09-30  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,901.63   day -0.14%   since 2026-09-01 -0.98%
+  SPY hold    $10,014.99   day -0.20%   since 2026-09-01 +0.15%
+  Holdings AGG:41 SPY:7   cash $687.08
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-01  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,919.92   day +0.18%   since 2026-09-01 -0.80%
+  SPY hold    $10,032.67   day +0.18%   since 2026-09-01 +0.33%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; rebalance queued for the next open
+2026-10-02  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,952.50   day +0.33%   since 2026-09-01 -0.47%
+  SPY hold    $10,106.12   day +0.73%   since 2026-09-01 +1.06%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-05  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,983.91   day +0.32%   since 2026-09-01 -0.16%
+  SPY hold    $10,173.59   day +0.67%   since 2026-09-01 +1.74%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-06  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,023.16   day +0.39%   since 2026-09-01 +0.23%
+  SPY hold    $10,228.97   day +0.54%   since 2026-09-01 +2.29%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-07  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,008.02   day -0.15%   since 2026-09-01 +0.08%
+  SPY hold    $10,204.66   day -0.24%   since 2026-09-01 +2.05%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-08  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,998.11   day -0.10%   since 2026-09-01 -0.02%
+  SPY hold    $10,161.89   day -0.42%   since 2026-09-01 +1.62%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-09  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,028.95   day +0.31%   since 2026-09-01 +0.29%
+  SPY hold    $10,222.21   day +0.59%   since 2026-09-01 +2.22%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-12  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,028.53   day -0.00%   since 2026-09-01 +0.29%
+  SPY hold    $10,216.10   day -0.06%   since 2026-09-01 +2.16%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-13  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,029.95   day +0.01%   since 2026-09-01 +0.30%
+  SPY hold    $10,214.93   day -0.01%   since 2026-09-01 +2.15%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-14  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,975.59   day -0.54%   since 2026-09-01 -0.24%
+  SPY hold    $10,105.60   day -1.07%   since 2026-09-01 +1.06%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-15  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,015.11   day +0.40%   since 2026-09-01 +0.15%
+  SPY hold    $10,134.07   day +0.28%   since 2026-09-01 +1.34%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-16  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,954.10   day -0.61%   since 2026-09-01 -0.46%
+  SPY hold    $10,023.05   day -1.10%   since 2026-09-01 +0.23%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-19  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,965.64   day +0.12%   since 2026-09-01 -0.34%
+  SPY hold    $10,065.04   day +0.42%   since 2026-09-01 +0.65%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-20  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,990.19   day +0.25%   since 2026-09-01 -0.10%
+  SPY hold    $10,098.45   day +0.33%   since 2026-09-01 +0.98%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-21  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,019.70   day +0.30%   since 2026-09-01 +0.20%
+  SPY hold    $10,150.97   day +0.52%   since 2026-09-01 +1.51%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-22  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,989.41   day -0.30%   since 2026-09-01 -0.11%
+  SPY hold    $10,032.28   day -1.17%   since 2026-09-01 +0.32%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-23  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,954.92   day -0.35%   since 2026-09-01 -0.45%
+  SPY hold     $9,980.41   day -0.52%   since 2026-09-01 -0.20%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-26  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,996.41   day +0.42%   since 2026-09-01 -0.04%
+  SPY hold    $10,050.61   day +0.70%   since 2026-09-01 +0.51%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-27  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,028.08   day +0.32%   since 2026-09-01 +0.28%
+  SPY hold    $10,106.38   day +0.55%   since 2026-09-01 +1.06%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-28  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,038.43   day +0.10%   since 2026-09-01 +0.38%
+  SPY hold    $10,140.83   day +0.34%   since 2026-09-01 +1.41%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-29  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,028.44   day -0.10%   since 2026-09-01 +0.28%
+  SPY hold    $10,102.48   day -0.38%   since 2026-09-01 +1.02%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-10-30  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,941.57   day -0.87%   since 2026-09-01 -0.58%
+  SPY hold     $9,925.16   day -1.76%   since 2026-09-01 -0.75%
+  Holdings AGG:41 SPY:7   cash $700.77
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-02  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,922.06   day -0.20%   since 2026-09-01 -0.78%
+  SPY hold     $9,878.10   day -0.47%   since 2026-09-01 -1.22%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; rebalance queued for the next open
+2026-11-03  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,928.79   day +0.07%   since 2026-09-01 -0.71%
+  SPY hold     $9,907.35   day +0.30%   since 2026-09-01 -0.93%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-04  DRY RUN, simulated only  [monthly_rebalance]
+  Account     $10,034.05   day +1.06%   since 2026-09-01 +0.34%
+  SPY hold    $10,069.33   day +1.63%   since 2026-09-01 +0.69%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-05  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,807.22   day -2.26%   since 2026-09-01 -1.93%
+  SPY hold     $9,629.80   day -4.37%   since 2026-09-01 -3.70%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-06  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,820.38   day +0.13%   since 2026-09-01 -1.80%
+  SPY hold     $9,659.57   day +0.31%   since 2026-09-01 -3.40%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-09  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,943.41   day +1.25%   since 2026-09-01 -0.57%
+  SPY hold     $9,885.77   day +2.34%   since 2026-09-01 -1.14%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-10  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,895.32   day -0.48%   since 2026-09-01 -1.05%
+  SPY hold     $9,849.76   day -0.36%   since 2026-09-01 -1.50%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-11  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,962.91   day +0.68%   since 2026-09-01 -0.37%
+  SPY hold     $9,978.33   day +1.31%   since 2026-09-01 -0.22%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-12  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,918.66   day -0.44%   since 2026-09-01 -0.81%
+  SPY hold     $9,943.36   day -0.35%   since 2026-09-01 -0.57%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-13  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,894.08   day -0.25%   since 2026-09-01 -1.06%
+  SPY hold     $9,907.61   day -0.36%   since 2026-09-01 -0.92%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-16  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,795.60   day -1.00%   since 2026-09-01 -2.04%
+  SPY hold     $9,720.15   day -1.89%   since 2026-09-01 -2.80%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-17  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,747.54   day -0.49%   since 2026-09-01 -2.52%
+  SPY hold     $9,622.52   day -1.00%   since 2026-09-01 -3.77%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-18  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,742.93   day -0.05%   since 2026-09-01 -2.57%
+  SPY hold     $9,593.40   day -0.30%   since 2026-09-01 -4.07%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-19  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,643.85   day -1.02%   since 2026-09-01 -3.56%
+  SPY hold     $9,407.11   day -1.94%   since 2026-09-01 -5.93%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-20  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,485.62   day -1.64%   since 2026-09-01 -5.14%
+  SPY hold     $9,068.33   day -3.60%   since 2026-09-01 -9.32%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-23  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,716.67   day +2.44%   since 2026-09-01 -2.83%
+  SPY hold     $9,490.57   day +4.66%   since 2026-09-01 -5.09%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-24  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,689.64   day -0.28%   since 2026-09-01 -3.10%
+  SPY hold     $9,444.94   day -0.48%   since 2026-09-01 -5.55%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-25  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,690.25   day +0.01%   since 2026-09-01 -3.10%
+  SPY hold     $9,417.90   day -0.29%   since 2026-09-01 -5.82%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+2026-11-27  DRY RUN, simulated only  [monthly_rebalance]
+  Account      $9,758.88   day +0.71%   since 2026-09-01 -2.41%
+  SPY hold     $9,568.96   day +1.60%   since 2026-09-01 -4.31%
+  Holdings AGG:41 SPY:7   cash $714.80
+  Fees so far $13.90 over 2 trades; nothing queued
+
+$ paper-trader paper run --ledger reports/sample-paper-ledger   # same day again
+paper-trader: SIMULATION ONLY. No broker connection, no real orders.
+No new trading day since 2026-11-27. Nothing to do. (DRY RUN: simulated only)
+
+$ paper-trader paper status --ledger reports/sample-paper-ledger
+paper-trader: SIMULATION ONLY. No broker connection, no real orders.
+Paper account in reports/sample-paper-ledger  (DRY RUN: simulated only, no broker connection)
+  Strategy monthly_rebalance, started 2026-09-01 with $10,000.00
+  Last day processed 2026-11-27
+  Account $9,758.88 (-2.41%); holdings AGG:41 SPY:7; cash $714.80
+  SPY buy-and-hold $9,568.96 (-4.31%)
+  Trades 2, fees $13.90, dividends $40.94

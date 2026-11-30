@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>paper-trader: simulation replay</title>
+<style>
+/* A trading terminal: dark by default (amber and cyan on black). The Colours switch also offers light, and
+   "System" follows the computer's setting. Series colours were checked with the dataviz palette validator
+   against each mode's panel colour; red and green always come with a + or - sign, so colour is never alone. */
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] { color-scheme: light; } }
+.viz-root {
+  --bg: #050605; --surface-1: #0b0c0b; --surface-2: #141614; --border: #2c2f2b;
+  --text-primary: #e4e1d6; --text-secondary: #8e8a7e; --accent: #ffb000; --on-accent: #0b0c0b;
+  --grid: #1a1d1a; --axis: #4b4f49;
+  --series-1: #d08a00; --series-1-strong: #ffd27a; --series-2: #1fa0bc;
+  --good: #3ab36a; --critical: #c9303a; --up: #5fd38a; --down: #ff6b6b; --path-alpha: 0.03;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+:root[data-theme="light"] .viz-root {
+  --bg: #efede6; --surface-1: #ffffff; --surface-2: #f4f2ec; --border: #d4d1c7;
+  --text-primary: #1b1a17; --text-secondary: #5f5b52; --accent: #8a5300; --on-accent: #ffffff;
+  --grid: #ecebe5; --axis: #b3afa3;
+  --series-1: #b06a00; --series-1-strong: #6b4000; --series-2: #0081a3;
+  --good: #0ca678; --critical: #e03131; --up: #0b7a3e; --down: #b4232b; --path-alpha: 0.035;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .viz-root {
+    --bg: #efede6; --surface-1: #ffffff; --surface-2: #f4f2ec; --border: #d4d1c7;
+    --text-primary: #1b1a17; --text-secondary: #5f5b52; --accent: #8a5300; --on-accent: #ffffff;
+    --grid: #ecebe5; --axis: #b3afa3;
+    --series-1: #b06a00; --series-1-strong: #6b4000; --series-2: #0081a3;
+    --good: #0ca678; --critical: #e03131; --up: #0b7a3e; --down: #b4232b; --path-alpha: 0.035;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root { background: var(--bg); color: var(--text-primary);
+  font: 13px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.banner { padding: 3px 10px; font-size: 12px; color: var(--accent); border-bottom: 1px solid var(--border); }
+.ticker { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.ticker li { padding: 3px 10px; border-right: 1px solid var(--border); white-space: nowrap; }
+.ticker b { color: var(--text-secondary); font-weight: 400; margin-right: 6px; }
+.ticker .sim { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
+  background: var(--text-secondary); vertical-align: 1px; }
+.state.playing::before { background: var(--up); }
+.state.done::before { background: var(--accent); }
+main { max-width: 1180px; margin: 0 auto; padding: 8px; }
+h1 { font-size: 14px; margin: 6px 0 2px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+h1::before { content: "> "; color: var(--text-secondary); }
+h2 { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em;
+  margin: 0 -8px 8px; padding: 4px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+h3 { font-size: 12px; color: var(--text-secondary); margin: 8px 0 4px; }
+.sub, .note { color: var(--text-secondary); margin: 0 0 8px; font-size: 12px; }
+.stamp { color: var(--text-secondary); font-size: 11px; margin: 4px 0 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0;
+  padding: 6px 8px; background: var(--surface-1); border: 1px solid var(--border); }
+.group { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.group > span { color: var(--text-secondary); font-size: 11px; margin-right: 4px; text-transform: uppercase; letter-spacing: .05em; }
+button { font: inherit; font-size: 12px; color: var(--text-primary); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 2px; padding: 3px 8px; cursor: pointer; min-height: 28px; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+button.primary { font-weight: 700; min-width: 76px; color: var(--accent); border-color: var(--accent); }
+button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.keys { width: 100%; margin: 0; font-size: 11px; color: var(--text-secondary); }
+kbd { font: inherit; font-size: 10px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border);
+  border-bottom-width: 2px; border-radius: 2px; padding: 0 4px; }
+section { margin: 0 0 8px; padding: 0 8px 8px; background: var(--surface-1); border: 1px solid var(--border); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; margin: 0 0 8px;
+  background: var(--border); border: 1px solid var(--border); }
+.tile { background: var(--surface-1); padding: 5px 8px; min-width: 0; }
+.tile .k { color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.tile .v { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.tile .s { color: var(--text-secondary); font-size: 11px; }
+.tape { display: flex; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 11px;
+  border: 1px solid var(--border); margin: 0 0 8px; }
+.tape > * { padding: 3px 8px; border-right: 1px solid var(--border); }
+.tape > b { background: var(--surface-2); color: var(--accent); }
+.tape .empty { color: var(--text-secondary); }
+.chart { position: relative; width: 100%; }
+.chart canvas { display: block; width: 100%; }
+.chart canvas + canvas { position: absolute; left: 0; top: 0; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-2); color: var(--text-primary);
+  border: 1px solid var(--accent); padding: 5px 7px; font-size: 11px; line-height: 1.35; white-space: nowrap; z-index: 3; }
+.tip strong { color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--text-secondary); margin-top: 6px; }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.sw-line { width: 18px; height: 0; border-top: 2px solid; }
+.sw-dash { width: 18px; height: 0; border-top: 2px dashed; }
+.sw-mark { width: 9px; height: 9px; }
+.check { font-size: 12px; margin: 6px 0 0; }
+details { margin: 0 0 8px; padding: 0 8px; background: var(--surface-1); border: 1px solid var(--border); }
+summary { cursor: pointer; padding: 5px 0; font-size: 12px; font-weight: 700; color: var(--accent);
+  text-transform: uppercase; letter-spacing: .05em; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 4px 0 10px; }
+th, td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 400; font-size: 11px; text-transform: uppercase; }
+th:first-child, td:first-child { text-align: left; }
+.scroll { overflow-x: auto; }
+footer { color: var(--text-secondary); font-size: 12px; padding: 0 2px; }
+.viz-root .up, .check.ok { color: var(--up); }
+.viz-root .down, .check.bad { color: var(--down); }
+@media (max-width: 520px) {
+  main { padding: 6px; }
+  section { padding: 0 6px 6px; }
+  h2 { margin: 0 -6px 6px; padding: 4px 6px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile:last-child:nth-child(odd) { grid-column: span 2; }
+  .tile .v { font-size: 15px; }
+  .ticker li { padding: 2px 6px; }
+  .ticker li.wide, .keys { display: none; }
+}
+</style>
+</head>
+<body class="viz-root">
+<header class="top">
+  <div class="banner" role="note" id="label"><strong>Simulation: past results resampled, not a forecast, not advice. Nothing is bought.</strong></div>
+  <ul class="ticker" aria-label="Where the replay is">
+    <li class="sim">SIM ONLY</li>
+    <li class="state" id="tk-state">PAUSED</li>
+    <li class="wide"><b>WINDOW</b><span id="tk-win">-</span></li>
+    <li class="wide"><b>FEES</b><span id="tk-fee">-</span></li>
+    <li><b>DAY</b><span id="tk-day">-</span></li>
+    <li><b>ACCT</b><span id="tk-acct">-</span></li>
+    <li><b>SPYM</b><span id="tk-hold">-</span></li>
+    <li><b>VS SPYM</b><span id="tk-edge">-</span></li>
+    <li class="wide"><b>TRADES</b><span id="tk-trades">-</span></li>
+    <li class="wide"><b>MC</b><span id="tk-mc">-</span></li>
+    <li class="wide"><b>SPEED</b><span id="tk-speed">-</span></li>
+    <li class="wide"><b>DATA TO</b><span id="tk-data">-</span></li>
+  </ul>
+</header>
+<main>
+  <h1>Day-trade rule: replay of the run</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="controls" role="toolbar" aria-label="Replay controls">
+    <div class="group" id="g-window" role="group" aria-label="Backtest window"><span>Window</span></div>
+    <div class="group" id="g-preset" role="group" aria-label="Fees"><span>Fees</span></div>
+    <div class="group" id="g-horizon" role="group" aria-label="Monte Carlo horizon"><span>Monte Carlo</span></div>
+    <div class="group" role="group" aria-label="Playback">
+      <button class="primary" id="play" type="button" aria-keyshortcuts="Space">Pause</button>
+      <button id="restart" type="button" aria-keyshortcuts="R">Restart</button>
+      <button id="skip" type="button" aria-keyshortcuts="E">Skip to end</button>
+    </div>
+    <div class="group" id="g-speed" role="group" aria-label="Speed" aria-keyshortcuts="1 2 3"><span>Speed</span></div>
+    <div class="group" id="g-theme" role="group" aria-label="Colours" aria-keyshortcuts="T"><span>Colours</span></div>
+    <p class="keys">Keys: <kbd>Space</kbd> play/pause <kbd>R</kbd> restart <kbd>E</kbd> end <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed
+      <kbd>W</kbd> window <kbd>F</kbd> fees <kbd>H</kbd> horizon <kbd>T</kbd> colours</p>
+  </div>
+
+  <section aria-labelledby="bt-h">
+    <h2 id="bt-h">1. The backtest, session by session</h2>
+    <p class="note" id="bt-note"></p>
+    <div class="tiles">
+      <div class="tile"><div class="k">Session</div><div class="v" id="t-day">-</div><div class="s" id="t-day-s"></div></div>
+      <div class="tile"><div class="k">The rule's account</div><div class="v" id="t-acct">-</div><div class="s" id="t-acct-s"></div></div>
+      <div class="tile"><div class="k">Holding SPYM instead</div><div class="v" id="t-hold">-</div><div class="s" id="t-hold-s"></div></div>
+      <div class="tile"><div class="k">Fees paid so far</div><div class="v" id="t-fees">-</div><div class="s" id="t-fees-s"></div></div>
+      <div class="tile"><div class="k">Trades so far</div><div class="v" id="t-trades">-</div><div class="s" id="t-trades-s"></div></div>
+    </div>
+    <div class="tape" id="tape" aria-label="The latest trades, newest first"><b>TAPE</b><span class="empty">no trades yet</span></div>
+    <div class="chart" id="bt-chart">
+      <canvas id="bt-canvas" role="img" aria-label="The rule's account and the SPYM hold, session by session"></canvas>
+      <div class="tip" id="bt-tip" hidden></div>
+    </div>
+    <p class="stamp" id="bt-stamp"></p>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw-line" style="border-color:var(--series-1)"></i>The rule's account</span>
+      <span><i class="sw-line" style="border-color:var(--series-2)"></i>Holding SPYM</span>
+      <span><i class="sw-mark" style="background:var(--good)"></i>Trade made money</span>
+      <span><i class="sw-mark" style="background:var(--critical)"></i>Trade lost money</span>
+      <span>Rows under the chart: hit the target, sold at the close, hit the stop</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="mc-h">
+    <h2 id="mc-h">2. Monte Carlo: the same sessions, reshuffled</h2>
+    <p class="note" id="mc-note"></p>
+    <div class="tiles">
+      <div class="tile"><div class="k">Paths landed</div><div class="v" id="m-landed">-</div><div class="s" id="m-landed-s"></div></div>
+      <div class="tile"><div class="k" id="m-below-k">Chance the account ends below $500</div><div class="v" id="m-below">-</div><div class="s" id="m-below-s"></div></div>
+      <div class="tile"><div class="k">5th pct / median / 95th pct</div><div class="v" id="m-band">-</div><div class="s" id="m-band-s"></div></div>
+      <div class="tile"><div class="k" id="m-hold-k">SPYM hold: chance below $500</div><div class="v" id="m-hold">-</div><div class="s" id="m-hold-s"></div></div>
+    </div>
+    <div class="chart" id="mc-chart">
+      <canvas id="mc-paths" aria-hidden="true"></canvas>
+      <canvas id="mc-canvas" role="img" aria-label="Resampled paths of the rule's account"></canvas>
+      <div class="tip" id="mc-tip" hidden></div>
+    </div>
+    <p class="stamp" id="mc-stamp"></p>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw-line" style="border-color:var(--series-1);opacity:.5"></i>One resampled path</span>
+      <span><i class="sw-line" style="border-color:var(--series-1-strong)"></i>Median, and 5th / 95th pct (dashed), of the paths landed</span>
+      <span><i class="sw-dash" style="border-color:var(--series-2)"></i>SPYM hold median</span>
+    </div>
+    <p class="check" id="check" role="status"></p>
+  </section>
+
+  <details id="tables">
+    <summary>Table view: the report's numbers, and the page's check against them</summary>
+    <div class="scroll" id="table-bt"></div>
+    <div class="scroll" id="table-mc"></div>
+    <div class="scroll" id="table-check"></div>
+  </details>
+
+  <footer>
+    <p id="how"></p>
+    <p id="label2">Simulation: past results resampled, not a forecast, not advice. Nothing is bought.</p>
+  </footer>
+</main>
+
+<script type="application/json" id="sim-data">/*SIM_DATA*/null</script>
+<script>
+(() => {
+'use strict';
+const D = JSON.parse(document.getElementById('sim-data').textContent);
+const $ = (id) => document.getElementById(id);
+const L = D.longest, P = D.paths, CASH = D.cash;
+const HORIZONS = Object.entries(D.horizons);  // [["1 week", 5], ...]
+const PRESET_KEYS = Object.keys(D.windows[0].presets);
+const SPEEDS = [1, 4, 16];
+const SESSIONS_PER_S = 5;      // the backtest at 1x
+const PATHS_PER_S = 800;       // the Monte Carlo at 1x
+const REASONS = ['target', 'close', 'stop'];
+const REASON_TEXT = {target: 'hit the target', close: 'sold at the close', stop: 'hit the stop'};
+const REASON_TAG = {target: 'TGT', close: 'CLS', stop: 'STP'};
+const MONO = 'Menlo, Consolas, "DejaVu Sans Mono", monospace';  // the charts' text, like the page's
+
+// --- number formats (Python's, so the page prints what the report prints) -------------------
+function roundHalfEven(x) { const f = Math.floor(x), d = x - f; return d > 0.5 ? f + 1 : d < 0.5 ? f : (f % 2 === 0 ? f : f + 1); }
+function money(x, places = 2) {
+  const s = Math.abs(x).toLocaleString('en-US', {minimumFractionDigits: places, maximumFractionDigits: places});
+  return (x < 0 ? '-' : '') + '$' + s;
+}
+function dollars(x) { return (x < 0 ? '-' : '') + '$' + roundHalfEven(Math.abs(x)).toLocaleString('en-US'); }
+function signedPct(x, places = 1) { return (x >= 0 ? '+' : '') + (x * 100).toFixed(places) + '%'; }
+function chance(p) {
+  if (p >= 0.995 && p < 1) return '>99%';
+  if (p > 0 && p < 0.005) return '<1%';
+  return roundHalfEven(p * 100) + '%';
+}
+function niceDate(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}); }
+function shortDate(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {day: 'numeric', month: 'short', timeZone: 'UTC'}); }
+
+// --- the Monte Carlo, recomputed from the embedded draws ---------------------------------------
+const LUT = new Int16Array(128).fill(-1);
+for (let k = 0; k < D.alphabet.length; k++) LUT[D.alphabet.charCodeAt(k)] = k;
+const BASE = D.alphabet.length;
+
+function drawsOf(W) {
+  if (W._draws) return W._draws;
+  const s = W.draws, w = W.width, m = s.length / w;
+  if (m !== P * L) throw new Error('the embedded draws have the wrong size');
+  const out = new Int16Array(m);
+  if (w === 1) for (let k = 0; k < m; k++) out[k] = LUT[s.charCodeAt(k)];
+  else for (let k = 0; k < m; k++) out[k] = LUT[s.charCodeAt(2 * k)] * BASE + LUT[s.charCodeAt(2 * k + 1)];
+  W._draws = out;
+  return out;
+}
+
+// Same steps, same order of operations as montecarlo.simulate, so the doubles match.
+function pathsOf(W, key) {
+  W._paths = W._paths || {};
+  if (W._paths[key]) return W._paths[key];
+  const p = W.presets[key], draws = drawsOf(W);
+  const fee = p.per_trade, fx = p.fx, C = D.cushion;
+  const r = p.rule_returns.map((v) => (v === null ? NaN : v)), hr = p.hold_returns;
+  const invested = (CASH - fee) / (1 + fx);
+  const left = CASH - fee - invested * (1 + fx);
+  const S = L + 1;
+  const acct = new Float64Array(P * S), hold = new Float64Array(P * S);
+  for (let i = 0; i < P; i++) {
+    let e = CASH, g = 1;
+    acct[i * S] = CASH; hold[i * S] = CASH;
+    for (let s = 0; s < L; s++) {
+      const j = draws[i * L + s], rr = r[j];
+      if (!Number.isNaN(rr)) {
+        const amount = Math.max(e - (2 * fee + C * e), 0);
+        if (amount > 0) e = e + amount * rr - 2 * fee;
+      }
+      g *= 1 + hr[j];
+      acct[i * S + s + 1] = e;
+      hold[i * S + s + 1] = left + invested * g;
+    }
+  }
+  return (W._paths[key] = {acct, hold});
+}
+
+// numpy.percentile(..., method="linear") and numpy.median, step for step.
+function quantile(sorted, pct) {
+  const n = sorted.length;
+  if (n === 0) return NaN;
+  const vi = (n - 1) * (pct / 100);
+  const lo = Math.floor(vi), hi = Math.min(lo + 1, n - 1), t = vi - lo;
+  const a = sorted[lo], b = sorted[hi], diff = b - a;
+  return t >= 0.5 ? b - diff * (1 - t) : a + diff * t;
+}
+function median(sorted) {
+  const n = sorted.length;
+  if (n === 0) return NaN;
+  return n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+}
+function column(values, step, count) {
+  const S = L + 1, out = new Float64Array(count);
+  for (let i = 0; i < count; i++) out[i] = values[i * S + step];
+  return out.sort();
+}
+function outcomeAt(W, key, h, count = P) {
+  const {acct, hold} = pathsOf(W, key);
+  const a = column(acct, h, count), b = column(hold, h, count);
+  let below = 0, holdBelow = 0;
+  for (let i = 0; i < count; i++) { if (a[i] < CASH) below++; if (b[i] < CASH) holdBelow++; }
+  return {
+    p_below_start: below / count, p5: quantile(a, 5), median: median(a), p95: quantile(a, 95),
+    hold_p_below_start: holdBelow / count, hold_median: median(b), hold_p5: quantile(b, 5), hold_p95: quantile(b, 95),
+  };
+}
+
+// --- state ------------------------------------------------------------------------------------
+const params = new URLSearchParams(location.hash.slice(1));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = {
+  win: Math.min(Number(params.get('window') || 0), D.windows.length - 1),
+  preset: PRESET_KEYS.includes(params.get('preset')) ? params.get('preset') : PRESET_KEYS[0],
+  horizon: HORIZONS.some(([, h]) => String(h) === params.get('horizon')) ? Number(params.get('horizon')) : 21,
+  speed: SPEEDS.includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
+  playing: !(reduced || params.has('end')),
+  k: 0,          // sessions of the backtest shown
+  landed: 0,     // Monte Carlo paths drawn
+  drawnPaths: 0, // paths already on the path layer
+  bands: null, bandsAt: -1,
+};
+if (params.get('theme') === 'light' || params.get('theme') === 'system') document.documentElement.dataset.theme = params.get('theme');
+
+const W = () => D.windows[state.win];
+const PR = () => W().presets[state.preset];
+
+// --- controls ---------------------------------------------------------------------------------
+function buttons(groupId, items, isOn, onPick) {
+  const g = $(groupId);
+  const made = items.map(([label, value]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label;
+    b.addEventListener('click', () => { onPick(value); refreshPressed(); });
+    g.appendChild(b);
+    return [b, value];
+  });
+  const refreshPressed = () => made.forEach(([b, v]) => b.setAttribute('aria-pressed', String(isOn(v))));
+  refreshPressed();
+  return refreshPressed;
+}
+const pressers = [];
+pressers.push(buttons('g-window', D.windows.map((w, i) => [w.short, i]), (v) => v === state.win, (v) => { state.win = v; restart(); }));
+pressers.push(buttons('g-preset', PRESET_KEYS.map((k) => [D.windows[0].presets[k].short, k]), (v) => v === state.preset, (v) => { state.preset = v; restart(); }));
+pressers.push(buttons('g-horizon', HORIZONS.map(([name, h]) => [name, h]), (v) => v === state.horizon, (v) => { state.horizon = v; restartMonteCarlo(); }));
+pressers.push(buttons('g-speed', SPEEDS.map((s) => [s + '×', s]), (v) => v === state.speed, (v) => { state.speed = v; $('tk-speed').textContent = v + '×'; }));
+// Dark is the default; "System" follows the computer's light or dark setting.
+const themeNow = () => document.documentElement.dataset.theme || 'dark';
+pressers.push(buttons('g-theme', [['Dark', 'dark'], ['Light', 'light'], ['System', 'system']], (v) => v === themeNow(), (v) => {
+  if (v === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  redrawAll();
+}));
+$('play').addEventListener('click', () => {
+  if (done() && !state.playing) { restart(); state.playing = true; }
+  else state.playing = !state.playing;
+  syncPlay(); if (state.playing) loop();
+});
+$('restart').addEventListener('click', () => { restart(); state.playing = true; syncPlay(); loop(); });
+$('skip').addEventListener('click', () => { state.k = W().days.length; state.landed = P; state.playing = false; syncPlay(); render(); });
+function syncPlay() {
+  $('play').textContent = state.playing ? 'Pause' : (done() ? 'Replay' : 'Play');
+  const s = $('tk-state'), mode = state.playing ? 'playing' : done() ? 'done' : 'paused';
+  s.textContent = mode.toUpperCase(); s.className = 'state ' + mode;
+}
+function done() { return state.k >= W().days.length && state.landed >= P; }
+
+// --- drawing ----------------------------------------------------------------------------------
+function css(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+function fit(canvas, height) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.parentElement.clientWidth;
+  canvas.style.height = height + 'px';
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(height * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, w, h: height};
+}
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1, raw = span / count, mag = 10 ** Math.floor(Math.log10(raw)), e = raw / mag;
+  const step = (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(v);
+  return out;
+}
+// Grid lines and dollar labels; a chart with a layer under it draws the lines there and the labels on top.
+function yAxis(ctx, box, lo, hi, w, {lines = true, labels = true} = {}) {
+  ctx.font = '11px ' + MONO; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const v of niceTicks(lo, hi, box.h > 220 ? 5 : 4)) {
+    const y = box.y(v);
+    if (lines) {
+      ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(box.left, Math.round(y) + 0.5); ctx.lineTo(w - box.right, Math.round(y) + 0.5); ctx.stroke();
+    }
+    if (labels) { ctx.fillStyle = css('--text-secondary'); ctx.fillText(dollars(v), box.left - 6, y); }
+  }
+}
+function startLine(ctx, box, w) {
+  const y = Math.round(box.y(CASH)) + 0.5;
+  ctx.strokeStyle = css('--axis'); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(box.left, y); ctx.lineTo(w - box.right, y); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = '11px ' + MONO; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  // a halo in the card's colour keeps the label readable over the Monte Carlo paths
+  ctx.strokeStyle = css('--surface-1'); ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.strokeText(dollars(CASH) + ' start', box.left + 4, y - 2);
+  ctx.fillStyle = css('--text-secondary'); ctx.fillText(dollars(CASH) + ' start', box.left + 4, y - 2);
+}
+function endLabels(ctx, labels, x) {
+  labels.sort((a, b) => a.y - b.y);
+  for (let k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 26) labels[k].y = labels[k - 1].y + 26;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const l of labels) {
+    ctx.fillStyle = l.color; ctx.fillRect(x, l.y - 9, 3, 18);
+    ctx.fillStyle = css('--text-primary'); ctx.font = '700 11px ' + MONO; ctx.fillText(l.name, x + 6, l.y - 6);
+    ctx.font = '11px ' + MONO; ctx.fillText(l.value, x + 6, l.y + 7);
+  }
+}
+
+// The backtest chart: two lines and a three-row strip of trades underneath.
+const RUG_ROW = 14;
+function btGeometry(w) {
+  const p = PR(), n = W().days.length;
+  const all = [...p.equity, ...p.hold_equity, CASH];
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo) * 0.06 || 10; lo -= pad; hi += pad;
+  const narrow = w < 520;
+  const box = {left: 54, right: narrow ? 74 : 92, top: 10, bottom: 22 + RUG_ROW * 3 + 10};
+  const h = Math.max(220, Math.min(380, Math.round(w * 0.5)));
+  const plotH = h - box.top - box.bottom;
+  box.h = plotH;
+  box.x = (i) => box.left + (n <= 1 ? 0 : (i / (n - 1)) * (w - box.left - box.right));
+  box.y = (v) => box.top + (1 - (v - lo) / (hi - lo)) * plotH;
+  return {box, h, lo, hi, n};
+}
+function drawBT(hover = -1) {
+  const canvas = $('bt-canvas');
+  const w = canvas.parentElement.clientWidth;
+  const g = btGeometry(w);
+  const {ctx} = fit(canvas, g.h);
+  const {box, n} = g, p = PR(), days = W().days, k = Math.min(Math.floor(state.k), n);
+  ctx.clearRect(0, 0, w, g.h);
+  yAxis(ctx, box, g.lo, g.hi, w);
+  startLine(ctx, box, w);
+  // dates along the bottom
+  ctx.fillStyle = css('--text-secondary'); ctx.font = '11px ' + MONO; ctx.textBaseline = 'top';
+  const ticks = Math.max(2, Math.min(6, Math.floor((w - box.left - box.right) / 90)));
+  for (let t = 0; t < ticks; t++) {
+    const i = Math.round((t / (ticks - 1)) * (n - 1));
+    ctx.textAlign = t === 0 ? 'left' : t === ticks - 1 ? 'right' : 'center';
+    ctx.fillText(shortDate(days[i]) + (t === 0 || t === ticks - 1 ? ' ' + days[i].slice(0, 4) : ''), box.x(i), box.top + box.h + 4);
+  }
+  // the trade strip
+  const rugTop = box.top + box.h + 22;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.font = '10px ' + MONO;
+  REASONS.forEach((r, row) => {
+    const y = rugTop + row * RUG_ROW + RUG_ROW / 2;
+    ctx.fillStyle = css('--text-secondary'); ctx.fillText(r, box.left - 6, y);
+    ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(box.left, Math.round(y) + 0.5); ctx.lineTo(w - box.right, Math.round(y) + 0.5); ctx.stroke();
+  });
+  const tickW = Math.max(2, Math.min(6, (w - box.left - box.right) / n - 1));
+  for (const t of p.trades) {
+    if (t.i >= k) break;
+    const row = Math.max(0, REASONS.indexOf(t.reason));
+    ctx.fillStyle = t.pnl > 0 ? css('--good') : css('--critical');
+    ctx.fillRect(box.x(t.i) - tickW / 2, rugTop + row * RUG_ROW + 1, tickW, RUG_ROW - 2);
+  }
+  if (k === 0) return;
+  // the two lines, up to the session reached
+  const line = (vals, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+    for (let i = 0; i < k; i++) { const x = box.x(i), y = box.y(vals[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  };
+  line(p.hold_equity, css('--series-2'));
+  line(p.equity, css('--series-1'));
+  endLabels(ctx, [
+    {name: 'Account', value: money(p.equity[k - 1]), y: box.y(p.equity[k - 1]), color: css('--series-1')},
+    {name: 'SPYM', value: money(p.hold_equity[k - 1]), y: box.y(p.hold_equity[k - 1]), color: css('--series-2')},
+  ], w - box.right + 6);
+  if (hover >= 0 && hover < k) {
+    const x = Math.round(box.x(hover)) + 0.5;
+    ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, box.top); ctx.lineTo(x, rugTop + RUG_ROW * 3); ctx.stroke();
+    for (const [vals, c] of [[p.equity, css('--series-1')], [p.hold_equity, css('--series-2')]]) {
+      ctx.fillStyle = c; ctx.strokeStyle = css('--surface-1'); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(box.x(hover), box.y(vals[hover]), 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+function feesUpTo(p, k) {
+  let com = 0, conv = 0, n = 0, won = 0;
+  for (const t of p.trades) { if (t.i >= k) break; com += t.commissions; conv += t.conversion; n++; if (t.pnl > 0) won++; }
+  return {com, conv, n, won};
+}
+function updateBTTiles() {
+  const p = PR(), days = W().days, n = days.length, k = Math.min(Math.floor(state.k), n);
+  const last = k - 1;
+  $('t-day').textContent = k ? shortDate(days[last]) : '-';
+  $('t-day-s').textContent = `${k} of ${n} sessions`;
+  $('t-acct').textContent = k ? money(p.equity[last]) : money(CASH);
+  $('t-acct-s').textContent = k ? signedPct(p.equity[last] / CASH - 1) + ' since the start' : 'at the start';
+  $('t-hold').textContent = k ? money(p.hold_equity[last]) : money(CASH);
+  $('t-hold-s').textContent = k ? signedPct(p.hold_equity[last] / CASH - 1) + ` (${p.hold_shares} shares)` : 'at the start';
+  const f = feesUpTo(p, k);
+  $('t-fees').textContent = money(f.com + f.conv);
+  $('t-fees-s').textContent = `${money(f.com)} commissions, ${money(f.conv)} conversion`;
+  $('t-trades').textContent = String(f.n);
+  $('t-trades-s').textContent = f.n ? `${f.won} made money (${roundHalfEven(100 * f.won / f.n)}%)` : 'none yet';
+  // green above the $500 start, red below; the sign says it too
+  const acct = k ? p.equity[last] : CASH, hold = k ? p.hold_equity[last] : CASH, edge = cents(acct - hold);
+  for (const id of ['t-acct', 't-acct-s', 'tk-acct']) tone($(id), cents(acct - CASH));
+  for (const id of ['t-hold', 't-hold-s', 'tk-hold']) tone($(id), cents(hold - CASH));
+  $('tk-day').textContent = k ? `${shortDate(days[last])} ${days[last].slice(0, 4)} ${k}/${n}` : `- 0/${n}`;
+  $('tk-acct').textContent = `${money(acct)} ${signedPct(acct / CASH - 1)}`;
+  $('tk-hold').textContent = `${money(hold)} ${signedPct(hold / CASH - 1)}`;
+  $('tk-edge').textContent = (edge > 0 ? '+' : '') + money(edge); tone($('tk-edge'), edge);
+  $('tk-trades').textContent = f.n ? `${f.n} (${f.won} up, ${f.n - f.won} not)` : '0';
+  $('tk-speed').textContent = state.speed + '×';
+  tape(p, k, f.n);
+}
+function cents(x) { return Math.round(x * 100) / 100; }
+function tone(el, x) { el.classList.toggle('up', x > 0); el.classList.toggle('down', x < 0); }
+// The tape: the last eight trades the replay has reached, newest first.
+let tapeAt = '';
+function tape(p, k, count) {
+  const key = `${state.win}|${state.preset}|${count}`;
+  if (key === tapeAt) return;
+  tapeAt = key;
+  const el = $('tape'), days = W().days, shown = p.trades.filter((t) => t.i < k).slice(-8).reverse();
+  const cell = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text});
+  el.replaceChildren(cell('b', '', 'TAPE'));
+  if (!shown.length) el.append(cell('span', 'empty', 'no trades yet'));
+  for (const t of shown) {
+    el.append(cell('span', t.pnl > 0 ? 'up' : t.pnl < 0 ? 'down' : '',
+      `${shortDate(days[t.i])} ${t.symbol} ${t.shares}@${money(t.entry)} ${t.pnl > 0 ? '+' : ''}${money(t.pnl)} ${REASON_TAG[t.reason] || t.reason}`));
+  }
+}
+
+// The Monte Carlo chart: a layer of paths, drawn as they land, and the bands on top.
+function mcGeometry(w) {
+  const {acct, hold} = pathsOf(W(), state.preset), h = state.horizon, S = L + 1;
+  let lo = CASH, hi = CASH;
+  for (let i = 0; i < P; i++) for (let s = 0; s <= h; s++) {
+    const a = acct[i * S + s], b = hold[i * S + s];
+    if (a < lo) lo = a; if (a > hi) hi = a; if (b < lo) lo = b; if (b > hi) hi = b;
+  }
+  const pad = (hi - lo) * 0.05 || 10; lo = Math.max(0, lo - pad); hi += pad;
+  const narrow = w < 520;
+  const box = {left: 54, right: narrow ? 74 : 92, top: 10, bottom: 26};
+  const H = Math.max(240, Math.min(400, Math.round(w * 0.52)));
+  box.h = H - box.top - box.bottom;
+  box.x = (s) => box.left + (s / h) * (w - box.left - box.right);
+  box.y = (v) => box.top + (1 - (v - lo) / (hi - lo)) * box.h;
+  return {box, H, lo, hi};
+}
+let mcGeo = null;
+function resetPathLayer() {
+  const canvas = $('mc-paths'), w = canvas.parentElement.clientWidth;
+  mcGeo = mcGeometry(w);
+  const {ctx} = fit(canvas, mcGeo.H);
+  ctx.clearRect(0, 0, w, mcGeo.H);
+  yAxis(ctx, mcGeo.box, mcGeo.lo, mcGeo.hi, w, {labels: false});
+  state.drawnPaths = 0;
+}
+function drawNewPaths() {
+  const target = Math.min(Math.floor(state.landed), P);
+  if (target <= state.drawnPaths) return;
+  const canvas = $('mc-paths'), ctx = canvas.getContext('2d'), {box} = mcGeo, h = state.horizon, S = L + 1;
+  const {acct} = pathsOf(W(), state.preset);
+  ctx.strokeStyle = css('--series-1'); ctx.globalAlpha = Number(css('--path-alpha')) || 0.03; ctx.lineWidth = 1;
+  // A few paths per stroke, so where many paths run together the colour builds up and shows how dense they are.
+  const CHUNK = 20;
+  for (let first = state.drawnPaths; first < target; first += CHUNK) {
+    ctx.beginPath();
+    for (let i = first; i < Math.min(first + CHUNK, target); i++) {
+      ctx.moveTo(box.x(0), box.y(acct[i * S]));
+      for (let s = 1; s <= h; s++) ctx.lineTo(box.x(s), box.y(acct[i * S + s]));
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  state.drawnPaths = target;
+}
+function computeBands() {
+  const count = Math.min(Math.floor(state.landed), P);
+  if (count === state.bandsAt) return;
+  const {acct, hold} = pathsOf(W(), state.preset), h = state.horizon;
+  const bands = {p5: [], p50: [], p95: [], h50: []};
+  if (count > 0) for (let s = 0; s <= h; s++) {
+    const a = column(acct, s, count), b = column(hold, s, count);
+    bands.p5.push(quantile(a, 5)); bands.p50.push(median(a)); bands.p95.push(quantile(a, 95)); bands.h50.push(median(b));
+  }
+  state.bands = bands; state.bandsAt = count;
+}
+function drawMCOverlay(hover = -1) {
+  const canvas = $('mc-canvas'), w = canvas.parentElement.clientWidth;
+  const {ctx} = fit(canvas, mcGeo.H);
+  const {box} = mcGeo, h = state.horizon;
+  ctx.clearRect(0, 0, w, mcGeo.H);
+  yAxis(ctx, box, mcGeo.lo, mcGeo.hi, w, {lines: false});
+  startLine(ctx, box, w);
+  ctx.fillStyle = css('--text-secondary'); ctx.font = '11px ' + MONO; ctx.textBaseline = 'top';
+  for (const s of [0, Math.round(h / 2), h]) {
+    ctx.textAlign = s === 0 ? 'left' : s === h ? 'right' : 'center';
+    ctx.fillText(s === 0 ? 'start' : `${s} sessions`, box.x(s), box.top + box.h + 6);
+  }
+  const b = state.bands;
+  if (!b || !b.p50.length) return;
+  const path = (vals, color, width, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.beginPath();
+    vals.forEach((v, s) => (s ? ctx.lineTo(box.x(s), box.y(v)) : ctx.moveTo(box.x(s), box.y(v))));
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  path(b.h50, css('--series-2'), 2, [6, 4]);
+  path(b.p5, css('--series-1-strong'), 1.5, [3, 3]);
+  path(b.p95, css('--series-1-strong'), 1.5, [3, 3]);
+  path(b.p50, css('--series-1-strong'), 2.5, []);
+  endLabels(ctx, [
+    {name: 'Median', value: money(b.p50[h], 0), y: box.y(b.p50[h]), color: css('--series-1-strong')},
+    {name: 'SPYM', value: money(b.h50[h], 0), y: box.y(b.h50[h]), color: css('--series-2')},
+  ], w - box.right + 6);
+  if (hover >= 0 && hover <= h) {
+    const x = Math.round(box.x(hover)) + 0.5;
+    ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, box.top); ctx.lineTo(x, box.top + box.h); ctx.stroke();
+  }
+}
+function updateMCTiles() {
+  const count = Math.min(Math.floor(state.landed), P), h = state.horizon;
+  const name = HORIZONS.find(([, v]) => v === h)[0];
+  $('m-landed').textContent = count.toLocaleString('en-US');
+  $('m-landed-s').textContent = `of ${P.toLocaleString('en-US')}, ${name} (${h} sessions) each`;
+  $('m-below-k').textContent = `Chance the account ends below ${dollars(CASH)}`;
+  $('m-hold-k').textContent = `SPYM hold: chance below ${dollars(CASH)}`;
+  const check = $('check');
+  check.className = 'check';
+  if (!count) { for (const id of ['m-below', 'm-band', 'm-hold', 'tk-mc']) $(id).textContent = '-'; $('m-below-s').textContent = ''; $('m-band-s').textContent = ''; $('m-hold-s').textContent = ''; return; }
+  const o = outcomeAt(W(), state.preset, h, count);
+  $('tk-mc').textContent = `${chance(o.p_below_start)} below ${dollars(CASH)} after ${name}`;
+  $('m-below').textContent = chance(o.p_below_start);
+  $('m-below-s').textContent = `after ${name}, of the paths landed so far`;
+  $('m-band').textContent = `${dollars(o.median)}`;
+  $('m-band-s').textContent = `${dollars(o.p5)} / ${dollars(o.median)} / ${dollars(o.p95)}`;
+  $('m-hold').textContent = chance(o.hold_p_below_start);
+  $('m-hold-s').textContent = `median ${dollars(o.hold_median)} (${dollars(o.hold_p5)} to ${dollars(o.hold_p95)})`;
+  if (count < P) { check.textContent = 'Still landing: the numbers settle once every path is in.'; return; }
+  const want = PR().mc.find((m) => m.sessions === h);
+  const bad = compare(o, want);
+  check.classList.add(bad.length ? 'bad' : 'ok');
+  check.textContent = bad.length
+    ? `Differs from the report: ${bad.join(', ')}. Please report this.`
+    : `All ${P.toLocaleString('en-US')} paths are in. These numbers match the report's (${chance(want.p_below_start)} below ${dollars(CASH)}, median ${want.shown.median}).`;
+}
+const FIELDS = ['p_below_start', 'p5', 'median', 'p95', 'hold_p_below_start', 'hold_median', 'hold_p5', 'hold_p95'];
+function compare(got, want) {
+  return FIELDS.filter((f) => !(Math.abs(got[f] - want[f]) <= 1e-9 * Math.max(1, Math.abs(want[f]))));
+}
+
+// --- tables (the report's own strings) and the full check -------------------------------------
+function table(head, rows) {
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+  const signed = (s) => (/^\+\d/.test(String(s)) ? ' class="up"' : /^-[\d$]/.test(String(s)) ? ' class="down"' : '');
+  return '<table><thead><tr>' + head.map((x) => `<th scope="col">${esc(x)}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map((r) => '<tr>' + r.map((x) => `<td${signed(x)}>${esc(x)}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+}
+function renderTables() {
+  const w = W();
+  $('table-bt').innerHTML = `<h3>Backtest: ${w.name}</h3>` + table(
+    ['Fees', 'End value', 'Return', 'SPYM hold', 'Trades', 'Won', 'Commissions', 'Conversion', 'Worst drop'],
+    PRESET_KEYS.map((k) => { const p = w.presets[k], s = p.shown; return [p.label, s.end_value, s.total_return, `${s.hold_end_value} (${s.hold_return})`, p.stats.trades, s.won, s.commissions, s.conversion, s.worst_drop]; }));
+  const rows = [];
+  for (const k of PRESET_KEYS) for (const m of w.presets[k].mc) {
+    const s = m.shown;
+    rows.push([w.presets[k].short, `${m.horizon} (${m.sessions})`, s.p_below_start, s.p5, s.median, s.p95, s.hold_p_below_start, s.hold_median]);
+  }
+  $('table-mc').innerHTML = `<h3>Monte Carlo (${P.toLocaleString('en-US')} paths, seed ${D.seed}): ${D.label}</h3>` + table(
+    ['Fees', 'After', `Below ${dollars(CASH)}`, '5th pct', 'Median', '95th pct', `SPYM below ${dollars(CASH)}`, 'SPYM median'], rows);
+}
+function checkAll() {
+  let checked = 0; const bad = [];
+  D.windows.forEach((w) => {
+    for (const k of Object.keys(w.presets)) for (const m of w.presets[k].mc) {
+      const diff = compare(outcomeAt(w, k, m.sessions), m);
+      checked += FIELDS.length;
+      if (diff.length) bad.push(`${w.short}, ${w.presets[k].short}, ${m.horizon}: ${diff.join(', ')}`);
+    }
+  });
+  $('table-check').innerHTML = `<h3 id="check-all">Check: ${bad.length ? 'MISMATCH' : 'all match'}</h3>` +
+    `<p>The page recomputed ${checked} Monte Carlo numbers (every window, fee preset and horizon) from the embedded draws: ` +
+    (bad.length ? `${bad.length} differ: ${bad.join('; ')}.` : `all ${checked} equal the report's.`) + '</p>';
+}
+
+// --- the loop -----------------------------------------------------------------------------------
+let last = 0, raf = null;
+function restartMonteCarlo() { state.landed = 0; state.bands = null; state.bandsAt = -1; resetPathLayer(); render(); }
+function restart() {
+  state.k = 0; state.landed = 0; state.bands = null; state.bandsAt = -1;
+  pressers.forEach((f) => f()); renderText(); resetPathLayer(); renderTables(); render(); syncPlay();
+}
+let bandClock = 0;
+// The next animation frame, or a timer if no frame comes within 100 ms (a window without a display link).
+function nextFrame(f) {
+  let fired = false;
+  const go = (t) => { if (!fired) { fired = true; cancelAnimationFrame(id); clearTimeout(timer); f(t); } };
+  const id = requestAnimationFrame(go);
+  const timer = setTimeout(() => go(performance.now()), 100);
+  return {cancel: () => { fired = true; cancelAnimationFrame(id); clearTimeout(timer); }};
+}
+function loop() {
+  if (raf) raf.cancel();
+  last = performance.now();
+  const tick = (now) => {
+    // A frame's timestamp can be earlier than the performance.now() taken when the loop started: never step back.
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = Math.max(last, now);
+    if (state.playing) {
+      const n = W().days.length;
+      state.k = Math.min(n, state.k + SESSIONS_PER_S * state.speed * dt);
+      state.landed = Math.min(P, state.landed + PATHS_PER_S * state.speed * dt);
+      bandClock += dt;
+      if (bandClock > 0.25 || state.landed >= P) { bandClock = 0; computeBands(); }
+      render(false);
+      if (done()) { state.playing = false; computeBands(); render(); syncPlay(); return; }
+      raf = nextFrame(tick);
+    }
+  };
+  raf = nextFrame(tick);
+}
+function render(full = true) {
+  if (full) computeBands();
+  drawBT(); updateBTTiles();
+  drawNewPaths(); drawMCOverlay(); updateMCTiles();
+}
+function redrawAll() { resetPathLayer(); computeBands(); render(); }
+function renderText() {
+  const w = W();
+  $('sub').textContent = `Made ${niceDate(D.made)} from the run behind reports/daytrade-backtest.md. ${dollars(CASH)} of pretend money. ` +
+    `Fees: ${PR().label}.`;
+  $('bt-note').textContent = `${w.name}: ${w.days.length} sessions, ${shortDate(w.days[0])} ${w.days[0].slice(0, 4)} to ` +
+    `${shortDate(w.days[w.days.length - 1])} ${w.days[w.days.length - 1].slice(0, 4)}. Watchlist: ${w.watchlist.join(', ')}. ` +
+    `One trade a day at most. Slippage is inside the fill prices, so it is not in the fee counter. ${w.note}`.trim();
+  $('mc-note').textContent = `Each path starts at ${dollars(CASH)} and repeats past sessions of this window drawn at random ` +
+    `(seed ${D.seed}). A session where the rule traded repeats that trade's return; the preset's dollar fees are charged on every trade. ` +
+    `SPYM is resampled on the same draws. ${D.label}`;
+  const lastDay = w.days[w.days.length - 1], end = w.stamp.end;
+  $('tk-win').textContent = w.short;
+  $('tk-fee').textContent = PR().short;
+  $('tk-data').textContent = end ? `${shortDate(end.slice(0, 10))} ${end.slice(0, 4)} ${end.slice(11, 16)} New York` : '-';
+  $('bt-stamp').textContent = `Prices: Yahoo Finance (free, no account). ${w.stamp.shown}`;
+  $('mc-stamp').textContent = `Resampled from the ${w.days.length} sessions above, the last on ${niceDate(lastDay)}. ${w.stamp.shown}`;
+  $('how').textContent = `Built by paper-trader view. Everything on this page comes from one run, embedded in the page; ` +
+    `the Monte Carlo paths are recomputed here from the run's draws with the same arithmetic as the report. ` +
+    `It needs no network.${D.news ? ' ' + D.news.shown + ' The rule does not read them yet.' : ''} The rule is a textbook opening-range breakout used to test the tool, not a recommendation.`;
+}
+
+// hover: nearest session (backtest) or step (Monte Carlo)
+function hoverable(canvasId, tipId, pick, draw, text) {
+  const canvas = $(canvasId), tip = $(tipId);
+  const move = (ev) => {
+    const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const i = pick(x, r.width);
+    if (i < 0) { leave(); return; }
+    draw(i); tip.hidden = false; tip.innerHTML = text(i);
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.max(0, Math.min(r.width - tw, x + 12)) + 'px';
+    tip.style.top = Math.max(0, Math.min(r.height - th, y - th - 10)) + 'px';
+  };
+  const leave = () => { tip.hidden = true; draw(-1); };
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerdown', move);
+  canvas.addEventListener('pointerleave', leave);
+}
+hoverable('bt-canvas', 'bt-tip', (x, w) => {
+  const g = btGeometry(w), k = Math.min(Math.floor(state.k), g.n);
+  if (x < g.box.left - 6 || x > w - g.box.right + 6 || !k) return -1;
+  return Math.max(0, Math.min(k - 1, Math.round(((x - g.box.left) / (w - g.box.left - g.box.right)) * (g.n - 1))));
+}, (i) => drawBT(i), (i) => {
+  const p = PR(), t = p.trades.find((x) => x.i === i);
+  const trade = t ? `${t.symbol}: ${t.shares} shares, ${money(t.entry)} to ${money(t.exit)}, ${REASON_TEXT[t.reason] || t.reason}, ` +
+    `${t.pnl >= 0 ? 'made' : 'lost'} ${money(Math.abs(t.pnl))} after costs` : 'No trade';
+  return `<strong>${niceDate(W().days[i])}</strong><br>Account ${money(p.equity[i])}<br>SPYM hold ${money(p.hold_equity[i])}<br>${trade}`;
+});
+hoverable('mc-canvas', 'mc-tip', (x, w) => {
+  if (!mcGeo || !state.bands || !state.bands.p50.length) return -1;
+  const {box} = mcGeo, h = state.horizon;
+  if (x < box.left - 6 || x > w - box.right + 6) return -1;
+  return Math.max(0, Math.min(h, Math.round(((x - box.left) / (w - box.left - box.right)) * h)));
+}, (s) => drawMCOverlay(s), (s) => {
+  const b = state.bands;
+  return `<strong>After ${s} sessions</strong> (${Math.floor(state.landed).toLocaleString('en-US')} paths)<br>` +
+    `95th pct ${money(b.p95[s], 0)}<br>Median ${money(b.p50[s], 0)}<br>5th pct ${money(b.p5[s], 0)}<br>SPYM median ${money(b.h50[s], 0)}`;
+});
+
+let resizeTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawAll, 120); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+
+// --- keys: Space play/pause, R restart, E (or End) end, 1-3 speed, W window, F fees, H horizon, T colours --------
+// Each key presses the button it stands for, so a key and a click always do the same thing.
+function cycle(groupId) {
+  const bs = [...$(groupId).querySelectorAll('button')];
+  const at = bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  if (bs.length) bs[(at + 1) % bs.length].click();
+}
+const speedKey = (i) => () => $('g-speed').querySelectorAll('button')[i].click();
+const KEYS = {
+  ' ': () => $('play').click(), r: () => $('restart').click(), e: () => $('skip').click(), End: () => $('skip').click(),
+  1: speedKey(0), 2: speedKey(1), 3: speedKey(2),
+  w: () => cycle('g-window'), f: () => cycle('g-preset'), h: () => cycle('g-horizon'), t: () => cycle('g-theme'),
+};
+const typing = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+document.addEventListener('keydown', (ev) => {
+  if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat || typing(ev.target)) return;
+  if (ev.target.tagName === 'SUMMARY' && (ev.key === ' ' || ev.key === 'Enter')) return;  // opens the table view
+  const act = KEYS[ev.key.length === 1 ? ev.key.toLowerCase() : ev.key];
+  if (!act) return;
+  ev.preventDefault();  // no page scroll on Space, and a focused button does not click as well
+  act();
+});
+// A focused button takes Space as a click when the key comes up: the keydown above already used it.
+document.addEventListener('keyup', (ev) => { if (ev.key === ' ' && ev.target.tagName === 'BUTTON') ev.preventDefault(); });
+
+restart();
+if (!state.playing) { state.k = W().days.length; state.landed = P; render(); syncPlay(); }
+else loop();
+setTimeout(checkAll, 50);
+})();
+</script>
+</body>
+</html>

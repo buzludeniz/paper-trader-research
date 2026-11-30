@@ -1,0 +1,31 @@
+[project]
+name = "paper-trader"
+version = "0.1.0"
+description = "Backtest and paper-trade simple example strategies on US-listed ETFs. Simulation only: it cannot place real orders."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "yfinance>=0.2.50",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.8"]
+
+[project.scripts]
+paper-trader = "paper_trader.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "matplotlib>=3.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/paper_trader"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
