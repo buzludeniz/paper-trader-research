@@ -17,7 +17,7 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable
@@ -162,6 +162,8 @@ class Prices:
     signal_close: pd.DataFrame
     dividends: pd.DataFrame
     adjusted: bool
+    #: decisions the engine has already checked for look-ahead on these prices, as hashes
+    checked: set[int] = field(default_factory=set, init=False, repr=False, compare=False)
 
     @property
     def index(self) -> pd.DatetimeIndex:

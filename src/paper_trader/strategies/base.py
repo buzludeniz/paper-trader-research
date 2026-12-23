@@ -1,9 +1,15 @@
 """The strategy plug-in interface.
 
 A strategy turns price history into target portfolio weights. It never sees the
-account, never places orders and never sees tomorrow: the engine checks that the
-weights for a day only use prices up to that day's close, then fills any change at
-the next day's open.
+account and never places orders. It must not use tomorrow's prices either: what it
+decides for a day may only depend on prices up to that day's close, and the engine
+fills any change at the next day's open.
+
+The engine checks this once per strategy, before it trades. On up to 20 sample days
+it changes every later price and asks the strategy again. What it decided up to that
+day must stay the same: if the decision for a day changes, the engine stops with an
+error that names the strategy and that day. A sample can miss a strategy that looks
+ahead on a few days only.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """The simulated broker and the backtest loop.
 
 Timing, to avoid looking into the future:
-  * a strategy decides on a day's close,
+  * a strategy decides on a day's close, and is refused if later prices change what it decides,
   * the order fills at the NEXT trading day's open, made worse by the slippage,
   * every fill pays the flat per-trade fee,
   * shares are whole shares, as at a Canadian discount broker,
@@ -77,6 +77,48 @@ class Account:
         return cls(**d)
 
 
+#: How many days the look-ahead check tries: up to this many on which the strategy trades, and as many of all days.
+CHECKED_DAYS = 10
+
+
+def decide(strategy: Strategy, close: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """The strategy's weights for every day, and the days on whose close it moves to them."""
+    days = close.index
+    targets = strategy.target_weights(close).reindex(days)
+    return targets, strategy.rebalance_days(close, targets).reindex(days, fill_value=False).astype(bool)
+
+
+def check_look_ahead(strategy: Strategy, close: pd.DataFrame, targets: pd.DataFrame, rebalance: pd.Series) -> None:
+    """Raise an error if what the strategy decides for a day depends on the prices of later days.
+
+    For a sample of days, every later price is changed and the strategy decides again. Nothing it
+    may use up to that day is different, so a different decision means that it looked ahead. Later
+    prices are changed and not cut off, because a strategy may know the calendar: which day is
+    the last of its month, for example.
+    """
+    # Random days, the same ones every time. Half are drawn from the days on which it trades: a
+    # strategy that looks ahead only to time its sales may show it on no other day.
+    pick = np.random.default_rng(0)
+    trades, all_days = np.flatnonzero(rebalance.to_numpy()[:-1]), np.arange(len(close) - 1)
+    days = [t for some in (trades, all_days) for t in pick.choice(some, min(CHECKED_DAYS, len(some)), replace=False)]
+    # Later prices go up, then down. Each has its own factor, so which day or symbol does best changes too.
+    up = pick.uniform(2.0, 4.0, close.shape)
+    for t in days:
+        for factor in (up, 1.0 / up):
+            scale = factor.copy()
+            scale[: t + 1] = 1.0
+            again, rebalance_again = decide(strategy, close * scale)
+            same = np.isclose(
+                again.reindex(columns=targets.columns).to_numpy(dtype=float), targets.to_numpy(dtype=float),
+                rtol=0.0, atol=1e-9, equal_nan=True,
+            ).all(axis=1) & (rebalance_again.to_numpy() == rebalance.to_numpy())
+            if not same[: t + 1].all():
+                raise ValueError(
+                    f"{strategy.name} looks ahead: its decision for {close.index[same.argmin()].date()} changes when "
+                    "only later prices do. It may use prices up to that day's close; random numbers need a fixed seed."
+                )
+
+
 class Simulator:
     """Steps one strategy through the price history, one trading day at a time."""
 
@@ -90,13 +132,15 @@ class Simulator:
         self.account = account
         self.index = prices.index
 
-        signal = prices.signal_close[strategy.symbols]
-        targets = strategy.target_weights(signal).reindex(self.index)
-        values = targets.to_numpy(dtype=float)
+        self.targets, self.rebalance = decide(strategy, prices.signal_close[strategy.symbols])
+        values = self.targets.to_numpy(dtype=float)
         if np.nanmin(values, initial=0.0) < -1e-9 or np.nanmax(np.nansum(values, axis=1), initial=0.0) > 1 + 1e-9:
             raise ValueError(f"{strategy.name} produced weights outside 0..1 or summing above 1")
-        self.targets = targets
-        self.rebalance = strategy.rebalance_days(signal, targets).reindex(self.index, fill_value=False).astype(bool)
+        # A report runs each strategy many times on the same prices. The same decisions need one check.
+        decisions = hash((type(strategy), *self.targets, values.tobytes(), self.rebalance.to_numpy().tobytes()))
+        if decisions not in prices.checked:
+            check_look_ahead(strategy, prices.signal_close[strategy.symbols], self.targets, self.rebalance)
+            prices.checked.add(decisions)
 
         self._col = {s: j for j, s in enumerate(prices.symbols)}
         self._open = prices.open.to_numpy(dtype=float)
