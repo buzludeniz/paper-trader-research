@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -47,6 +48,50 @@ def test_cache_is_used_until_refresh(tmp_path):
 def test_offline_without_cache_fails(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_history("SPY", cache_dir=tmp_path, refresh=False)
+
+
+@pytest.mark.parametrize("refresh, error", [
+    ("auto", ConnectionError("could not resolve host")),
+    (True, RuntimeError("No price data returned for SPY")),
+])
+def test_a_failed_download_uses_the_old_cache_and_warns_once(tmp_path, caplog, refresh, error):
+    old = load_history("SPY", cache_dir=tmp_path, fetcher=lambda sym: history([100, 101, 102]))
+    os.utime(tmp_path / "SPY.csv", (0, 0))  # written long ago
+
+    def fail(sym):
+        raise error
+
+    got = load_history("SPY", cache_dir=tmp_path, fetcher=fail, refresh=refresh)
+    pd.testing.assert_frame_equal(got, old, check_freq=False)
+    [warning] = [r.getMessage() for r in caplog.records]
+    assert "SPY" in warning and "2020-01-06" in warning  # the third weekday from 2 Jan 2020: the cache's last date
+    assert str(error) in warning
+
+
+@pytest.mark.parametrize("cached_rows", [None, 0])
+def test_a_failed_download_with_nothing_cached_is_raised(tmp_path, cached_rows):
+    if cached_rows is not None:
+        history([100, 101, 102]).iloc[:cached_rows].to_csv(tmp_path / "SPY.csv")
+
+    def fail(sym):
+        raise ConnectionError("could not resolve host")
+
+    with pytest.raises(ConnectionError):
+        load_history("SPY", cache_dir=tmp_path, fetcher=fail, refresh=True)
+
+
+def test_a_write_cut_off_halfway_leaves_the_old_cache_whole(tmp_path, monkeypatch):
+    load_history("SPY", cache_dir=tmp_path, fetcher=lambda sym: history([100, 101, 102]))
+    before = (tmp_path / "SPY.csv").read_text()
+
+    def disk_fills_up(self, path, **kwargs):
+        Path(path).write_text("Date,Open,High\n2020-01-0")
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", disk_fills_up)
+    with pytest.raises(OSError):
+        load_history("SPY", cache_dir=tmp_path, fetcher=lambda sym: history([100, 101, 102, 103]), refresh=True)
+    assert (tmp_path / "SPY.csv").read_text() == before
 
 
 def test_unfinished_bar_is_dropped_while_market_open():

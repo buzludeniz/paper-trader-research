@@ -40,6 +40,14 @@ def test_no_order_placing_code():
         assert not words.search(path.read_text()), path.name
 
 
+def test_fetch_reports_a_failed_download_even_with_a_cache(cache_dir, yahoo_down, capsys):
+    """fetch is nothing but the download, so falling back to the cache would look as if it had worked."""
+    write_cache(cache_dir, SPY=history([100, 101, 102]))
+    with pytest.raises(ConnectionError):
+        main(["fetch", "SPY"])
+    assert "SPY" not in capsys.readouterr().out
+
+
 def test_cli_end_to_end_offline(cache_dir, tmp_path, capsys):
     n = 700
     write_cache(

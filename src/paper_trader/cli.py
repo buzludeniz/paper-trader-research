@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     print(BANNER)
 
     if args.command == "fetch":
-        prices = load_prices(args.symbols, refresh=True)
+        prices = load_prices(args.symbols, refresh=True, fallback=False)
         for sym in prices.symbols:
             col = prices.close[sym].dropna()
             print(f"{sym}: {len(col)} days, {col.index[0].date()} to {col.index[-1].date()}")

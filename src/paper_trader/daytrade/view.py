@@ -227,7 +227,7 @@ def daily_prices(symbol: str, refresh: bool | str, loader=None) -> pd.DataFrame 
     """
     try:
         return (loader or load_history)(symbol, refresh=refresh)
-    except Exception as exc:  # offline without a cache, or Yahoo refused: the report says so
+    except Exception as exc:  # nothing cached, and offline or Yahoo refused: the report says so
         log.warning("No daily prices for %s, so its hold has no dividends: %s", symbol, exc)
         return None
 

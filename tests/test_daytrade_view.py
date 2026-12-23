@@ -1,5 +1,7 @@
 """The replay page: its numbers are the report's, it needs no network, and it says what it is."""
 
+import os
+import re
 from dataclasses import asdict
 from datetime import date
 
@@ -13,6 +15,7 @@ from paper_trader.daytrade.fees import CUSHION
 from paper_trader.daytrade.orb import OrbParams
 from paper_trader.daytrade.report import Variant, build
 
+from .conftest import history, write_cache
 from .daytrade_helpers import breakout_day, flat_day, ny
 
 DAYS = [date(2026, 11, d) for d in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
@@ -188,6 +191,22 @@ def test_view_command_writes_the_page_and_report_from_the_cache_only(bars30, tmp
     assert data["paths"] == 200 and "not a forecast" in md.read_text()
     assert data["news"]["shown"] == "Headlines cached: 1 for 2 symbols, newest Fri 13 Nov 2026, 15:05 New York time."
     assert "SIMULATION ONLY" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cached_days, stop", [(10, []), (8, ["11 Nov 2026"])])
+def test_view_command_keeps_the_dividends_when_yahoo_fails_but_daily_prices_are_cached(
+        cached_days, stop, bars30, tmp_path, cache_dir, yahoo_down, monkeypatch):
+    monkeypatch.setattr(view, "load_many", lambda symbols, interval, refresh: bars30 if interval == "30m" else {})
+    monkeypatch.setattr(view, "load_news_many", lambda symbols, offline: {})
+    # SPYM at $80 over the bars' ten sessions, 2 to 13 November, with $1 a share paid on the 9th
+    spym = history([80.0] * 10, start="2026-11-02", dividends=[0, 0, 0, 0, 0, 1, 0, 0, 0, 0])
+    write_cache(cache_dir, SPYM=spym.iloc[:cached_days])
+    os.utime(cache_dir / "SPYM.csv", (0, 0))  # written long ago
+    md = tmp_path / "r.md"
+    assert main(["view", "--paths", "200", "--out", str(tmp_path / "v.html"), "--report", str(md)]) == 0
+    text = md.read_text()
+    assert "$5.10 at Questrade" in text  # 6 shares x $1 x 85% after the US withholding tax
+    assert re.findall("daily prices stop on (.*?):", text) == stop  # said only when they end before the bars do
 
 
 def test_every_window_is_stamped_with_its_newest_bar(run):
