@@ -12,6 +12,7 @@ Nothing here talks to a broker. Fills are rows in a Python list.
 
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -127,7 +128,7 @@ def check_look_ahead(strategy: Strategy, close: pd.DataFrame, targets: pd.DataFr
         steps[: t + 1] = 0.0
         for path in (steps.cumsum(axis=0), -steps.cumsum(axis=0)):
             try:
-                again, rebalance_again = decide(strategy, close * np.exp(path))
+                again, rebalance_again = decide(copy.deepcopy(strategy), close * np.exp(path))
             except Exception as exc:  # it may stop at prices it finds odd, or need a state this path never reaches
                 failure = exc
                 continue
@@ -161,6 +162,8 @@ class Simulator:
         self.account = account
         self.index = prices.index
 
+        # The check below asks copies made before the first answer: a strategy may keep notes from one call to the next.
+        fresh = copy.deepcopy(strategy)
         self.targets, self.rebalance = decide(strategy, prices.signal_close[strategy.symbols])
         values = self.targets.to_numpy(dtype=float)
         if np.nanmin(values, initial=0.0) < -1e-9 or np.nanmax(np.nansum(values, axis=1), initial=0.0) > 1 + 1e-9:
@@ -168,7 +171,7 @@ class Simulator:
         # A report runs each strategy many times on the same prices. The same decisions need one check.
         decisions = hash((type(strategy), *self.targets, values.tobytes(), self.rebalance.to_numpy().tobytes()))
         if decisions not in prices.checked:
-            check_look_ahead(strategy, prices.signal_close[strategy.symbols], self.targets, self.rebalance)
+            check_look_ahead(fresh, prices.signal_close[strategy.symbols], self.targets, self.rebalance)
             prices.checked.add(decisions)
 
         self._col = {s: j for j, s in enumerate(prices.symbols)}

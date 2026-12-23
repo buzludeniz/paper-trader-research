@@ -6,8 +6,8 @@ decides for a day may only depend on prices up to that day's close, and the engi
 fills any change at the next day's open.
 
 The engine checks this once per strategy, before it trades. On up to 20 sample days
-it sends all later prices along another path, then along the opposite one, and asks
-the strategy again. What it decided up to that day must stay the same: if the
+it sends all later prices along another path, then along the opposite one, and asks a
+copy of the strategy again. What it decided up to that day must stay the same: if the
 decision for a day changes, the engine stops with an error that names the strategy
 and that day. These paths begin with a jump of up to 43% and then move by 3% to 6% a
 day. A strategy may raise an error on some of them. One that does so on all of them

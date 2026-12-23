@@ -283,6 +283,42 @@ def test_a_rule_that_fails_on_every_path_is_refused():
         run_backtest(StopsAtOddPrices(limit=0.01), prices)
 
 
+class KeepsNotes(Strategy):
+    """Holds SPY above its average. It keeps the average, to draw it later, and counts how often it was asked."""
+
+    name = "keeps_notes"
+    symbols = ["SPY"]
+    average, asked = None, 0
+
+    def target_weights(self, close):
+        self.average, self.asked = close.rolling(20).mean(), self.asked + 1
+        return (close > self.average).astype(float) if self.asked == 1 else close * 0.0
+
+
+def test_the_check_leaves_a_rules_own_notes_alone(walk_prices):
+    rule = KeepsNotes()
+    r = run_backtest(rule, walk_prices)  # asked a second time it would hold nothing, so only a fresh copy may be asked
+    assert r.fills and rule.asked == 1
+    pd.testing.assert_frame_equal(rule.average, walk_prices.signal_close[["SPY"]].rolling(20).mean())
+
+
+class RemembersItsAnswer(NextClose):
+    """Looks ahead once and gives the same answer ever after, whatever the prices are."""
+
+    name = "remembers_its_answer"
+    answer = None
+
+    def target_weights(self, close):
+        if self.answer is None:
+            self.answer = super().target_weights(close)
+        return self.answer
+
+
+def test_a_rule_can_not_hide_behind_its_first_answer(walk_prices):
+    with pytest.raises(ValueError, match="^remembers_its_answer looks ahead"):
+        run_backtest(RemembersItsAnswer(), walk_prices)
+
+
 def test_dividends_are_credited_in_raw_mode():
     h = history([100.0] * 6, dividends=[0, 0, 0, 2.0, 0, 0])
     prices = Prices.from_histories({"SPY": h}, adjusted=False)
