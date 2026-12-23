@@ -44,6 +44,29 @@ def test_report_compares_with_buy_and_hold(walk_prices):
         assert s.name in text
     assert "not recommendations" in text
     assert "Worst drop" in text and "Fees paid" in text
+    assert "- Fee: $6.95 per trade (CIBC Investor's Edge online price). " in text
+    assert "- Benchmark: buy SPY (an S&P 500 ETF) on the first day" in text
+
+
+@pytest.mark.parametrize("fee", [4.95, 0])
+def test_report_is_labelled_by_its_options(fee, walk_prices, tmp_path, monkeypatch):
+    from matplotlib.figure import Figure
+
+    charts = []
+    monkeypatch.setattr(Figure, "savefig", lambda figure, path: charts.append(figure))
+    text = build_report(walk_prices, [make_strategy("sma_cross")], Costs(fee_per_trade=fee), 25_000, start="2020-06-01",
+                        recent_years=2, benchmark="AGG", chart_path=tmp_path / "chart.png")
+    [axes] = charts[0].axes
+    text = "\n".join([text, axes.get_title(), *(label.get_text() for label in axes.get_legend().get_texts())])
+
+    assert text.count("Buy and hold AGG") == 5  # two result tables, the years, the worst drops and the chart
+    assert "- Benchmark: buy AGG on the first day" in text  # and not "an S&P 500 ETF"
+    assert text.count("rowth of $25,000") == 2  # the chart's heading and its title
+    assert "| $25,000 | " in text  # the table of starting amounts
+    assert f"- Fee: ${fee:.2f} per trade. " in text
+    assert ("The fee is a flat $4.95 per trade" in text) == (fee > 0)  # no fee, nothing to explain
+    for default in ("hold SPY", "$10,000", "6.95", "CIBC"):
+        assert default not in text
 
 
 def test_console_summary(walk_prices):
