@@ -156,7 +156,7 @@ the simulated trades, the account values and the resampled paths, not Yahoo's ra
 - **The plan wasn't entirely blind.** Variant A's result over the whole window had been seen before the plan was
   written. B to E had not.
 - **The code could be wrong.** The accounting is checked against a day worked out by hand, to the cent, at each
-  preset, and the suite has 190 tests. That narrows the room for bugs but doesn't close it.
+  preset, and the suite has 200 tests. That narrows the room for bugs but doesn't close it.
 
 ## How to reproduce
 
@@ -196,11 +196,14 @@ later run sees a later window and gets different numbers. The figures above came
 - **Paper trading:** `uv run paper-trader paper init sma_cross`, then `paper run` once a day after the US close.
   `paper status` shows the account. It runs a daily rule forward with pretend money next to a SPY hold. A sample run
   is in [reports/sample-paper-run.txt](reports/sample-paper-run.txt).
-- **Your own daily rule:** subclass `Strategy` in `src/paper_trader/strategies/base.py` and return target weights per
-  day. Row *t* may use prices up to day *t* only. The engine checks this once per rule, before it trades: on up to 20
-  sample days it changes every later price and asks the rule again. What it decided up to that day must stay the same:
-  if the decision for a day changes, the engine stops with an error that names the rule and that day. A sample can miss
-  a rule that looks ahead on a few days only.
+- **Your own daily rule:** subclass `Strategy` in `src/paper_trader/strategies/base.py`, give it a `name` and return
+  target weights per day. Row *t* may use prices up to day *t* only. The engine checks this once per rule, before it
+  trades: on up to 20 sample days it sends all later prices along two other paths and asks the rule again. What it
+  decided up to that day must stay the same: if the decision for a day changes, the engine stops with an error that
+  names the rule and that day. A rule that raises an error on all of these paths can't be checked and is refused too.
+  The rule is asked up to 40 more times for this, so a slow one takes longer to start. The check is a sample: it can
+  miss a rule that looks ahead on a few days only or was fitted to the whole period, and it can't tell that a setting
+  was picked with hindsight.
 - **Safety:** dry run is always on, and turning it off is refused. Tests check that no module imports a broker or
   networking library, apart from the price download.
 

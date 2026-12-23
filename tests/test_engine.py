@@ -138,10 +138,73 @@ class BeforeAFall(MonthlyRebalance):
         return close["SPY"].shift(-1) < close["SPY"]
 
 
-@pytest.mark.parametrize("rule", [NextBest, BestWeekday, BeforeAFall])
+class SellsBeforeAFall(Strategy):
+    """Buys on Mondays. On other days it sells before a fall, and else keeps what it has: a day without a number."""
+
+    name = "sells_before_a_fall"
+    symbols = ["SPY"]
+
+    def target_weights(self, close):
+        weights = close.where(close.shift(-1) < close) * 0.0
+        weights[close.index.day_of_week == 0] = 1.0
+        return weights
+
+    def rebalance_days(self, close, targets):
+        return pd.Series(True, index=close.index)
+
+
+@pytest.mark.parametrize("rule", [NextBest, BestWeekday, BeforeAFall, SellsBeforeAFall])
 def test_other_ways_to_look_ahead_are_refused(rule, walk_prices):
     with pytest.raises(ValueError, match=f"^{rule.name} looks ahead"):
         run_backtest(rule(), walk_prices)
+
+
+class BestOverall(Strategy):
+    """Holds whichever ETF grows most over the whole period."""
+
+    name = "best_overall"
+    symbols = ["SPY", "AGG"]
+
+    def target_weights(self, close):
+        best = (close.iloc[-1] / close.iloc[0]).idxmax()
+        return pd.DataFrame({s: float(s == best) for s in close}, index=close.index)
+
+
+def test_a_pick_made_with_hindsight_is_refused_even_with_a_wide_lead():
+    """On the real prices SPY grew 30 times and AGG 2 times: SPY stays the best after a small change of later prices."""
+    prices = prices_of(SPY=random_walk(3000, 1, drift=0.001), AGG=random_walk(3000, 2, drift=0.0001, vol=0.003))
+    growth = prices.close.iloc[-1] / prices.close.iloc[0]
+    assert growth["SPY"] > 15 * growth["AGG"]
+    with pytest.raises(ValueError, match="^best_overall looks ahead"):
+        run_backtest(BestOverall(), prices)
+
+
+class CalmMarkets(Strategy):
+    """Holds SPY after 20 calm days, else AGG or cash. get_dummies has no column for what it never held."""
+
+    name = "calm_markets"
+    symbols = ["SPY", "AGG"]
+
+    def __init__(self, otherwise, answer):
+        self.otherwise, self.answer = otherwise, answer
+
+    def target_weights(self, close):
+        calm = close["SPY"].pct_change().rolling(20).std() < 0.008
+        return self.answer(pd.get_dummies(calm.map({True: "SPY", False: self.otherwise}), dtype=float))
+
+
+@pytest.mark.parametrize("otherwise", ["AGG", None])
+@pytest.mark.parametrize("answer", [
+    pytest.param(lambda weights: weights, id="no_column"),
+    pytest.param(lambda weights: weights.reindex(columns=["SPY", "AGG"]), id="no_number"),
+    pytest.param(lambda weights: weights[["SPY"]], id="error"),
+])
+def test_an_honest_rule_may_leave_out_what_it_never_held(answer, otherwise):
+    """SPY calms down after 400 days. On a path that leaves the real prices before that it never does: no SPY then."""
+    moves = np.random.default_rng(1).normal(0, np.repeat([0.02, 0.005], 400))
+    prices = prices_of(SPY=100 * np.exp(moves.cumsum()), AGG=random_walk(800, 2, vol=0.003))
+    fills = run_backtest(CalmMarkets(otherwise, answer), prices).fills
+    assert [f.side for f in fills if f.symbol == "SPY"] == ["BUY"]
 
 
 class MonthEnd(MonthlyRebalance):
@@ -190,6 +253,34 @@ def test_the_same_rule_with_another_setting_is_checked_too(walk_prices):
     run_backtest(Lagged(1), walk_prices)
     with pytest.raises(ValueError, match="^lagged looks ahead"):
         run_backtest(Lagged(-1), walk_prices)
+
+
+class StopsAtOddPrices(Lagged):
+    """The same, but it stops with an error when SPY moves by more than ``limit`` in a day."""
+
+    name = "stops_at_odd_prices"
+
+    def __init__(self, limit, lag=1):
+        super().__init__(lag)
+        self.limit = limit
+
+    def target_weights(self, close):
+        if (close.pct_change().abs() > self.limit).any(axis=None):
+            raise RuntimeError("bad data")
+        return super().target_weights(close)
+
+
+def test_a_rule_may_stop_at_odd_prices(walk_prices):
+    """Some of the paths begin with a jump of over 25%. The others are enough for the check."""
+    run_backtest(StopsAtOddPrices(limit=0.25), walk_prices)
+    with pytest.raises(ValueError, match="^stops_at_odd_prices looks ahead"):
+        run_backtest(StopsAtOddPrices(limit=0.25, lag=-1), walk_prices)
+
+
+def test_a_rule_that_fails_on_every_path_is_refused():
+    prices = prices_of(SPY=100 * 1.0001 ** np.arange(600))
+    with pytest.raises(ValueError, match="^stops_at_odd_prices can't be checked for look-ahead"):
+        run_backtest(StopsAtOddPrices(limit=0.01), prices)
 
 
 def test_dividends_are_credited_in_raw_mode():

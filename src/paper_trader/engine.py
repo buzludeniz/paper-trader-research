@@ -77,8 +77,8 @@ class Account:
         return cls(**d)
 
 
-#: How many days the look-ahead check tries: up to this many on which the strategy trades, and as many of all days.
-CHECKED_DAYS = 10
+#: How many days the look-ahead check tries. Up to half of them are days on which the strategy trades.
+CHECKED_DAYS = 20
 
 
 def decide(strategy: Strategy, close: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
@@ -86,6 +86,20 @@ def decide(strategy: Strategy, close: pd.DataFrame) -> tuple[pd.DataFrame, pd.Se
     days = close.index
     targets = strategy.target_weights(close).reindex(days)
     return targets, strategy.rebalance_days(close, targets).reindex(days, fill_value=False).astype(bool)
+
+
+def as_traded(targets: pd.DataFrame, rebalance: pd.Series, symbols: pd.Index) -> np.ndarray:
+    """What step() makes of a strategy's answer, one row per day: the weights, and whether it moves to them that day.
+
+    A symbol without a weight counts as 0. A day without any weight is no decision. Neither is a day before
+    the first purchase: the account holds nothing then, whether the answer is 0 or missing.
+    """
+    weights = targets.reindex(columns=symbols).to_numpy(dtype=float)
+    decided = ~np.isnan(weights).all(axis=1)
+    weights = np.nan_to_num(weights)
+    decided &= np.logical_or.accumulate((np.abs(weights) > 1e-9).any(axis=1))
+    weights[~decided] = np.nan
+    return np.column_stack([weights, rebalance & decided])
 
 
 def check_look_ahead(strategy: Strategy, close: pd.DataFrame, targets: pd.DataFrame, rebalance: pd.Series) -> None:
@@ -96,27 +110,42 @@ def check_look_ahead(strategy: Strategy, close: pd.DataFrame, targets: pd.DataFr
     prices are changed and not cut off, because a strategy may know the calendar: which day is
     the last of its month, for example.
     """
-    # Random days, the same ones every time. Half are drawn from the days on which it trades: a
+    # Random days, the same ones every time. Up to half are drawn from the days on which it trades: a
     # strategy that looks ahead only to time its sales may show it on no other day.
     pick = np.random.default_rng(0)
     trades, all_days = np.flatnonzero(rebalance.to_numpy()[:-1]), np.arange(len(close) - 1)
-    days = [t for some in (trades, all_days) for t in pick.choice(some, min(CHECKED_DAYS, len(some)), replace=False)]
-    # Later prices go up, then down. Each has its own factor, so which day or symbol does best changes too.
-    up = pick.uniform(2.0, 4.0, close.shape)
+    days = list(pick.choice(trades, min(CHECKED_DAYS // 2, len(trades)), replace=False))
+    days += list(pick.choice(all_days, min(CHECKED_DAYS - len(days), len(all_days)), replace=False))
+    answered, failure = False, None
     for t in days:
-        for factor in (up, 1.0 / up):
-            scale = factor.copy()
-            scale[: t + 1] = 1.0
-            again, rebalance_again = decide(strategy, close * scale)
+        # From the next day on every price takes another path, up or down at random: by 17% to 43% at once, then by 3%
+        # to 6% a day on top of its real moves. The opposite path comes second, so one of the two turns the next day's
+        # move around. Over the years the paths drift so far apart that even a wide lead of one symbol can be lost.
+        steps = pick.uniform(0.03, 0.06, close.shape)
+        steps[t + 1] *= 6
+        steps *= pick.choice([-1.0, 1.0], close.shape)
+        steps[: t + 1] = 0.0
+        for path in (steps.cumsum(axis=0), -steps.cumsum(axis=0)):
+            try:
+                again, rebalance_again = decide(strategy, close * np.exp(path))
+            except Exception as exc:  # it may stop at prices it finds odd, or need a state this path never reaches
+                failure = exc
+                continue
+            answered = True
+            symbols = targets.columns.union(again.columns)
             same = np.isclose(
-                again.reindex(columns=targets.columns).to_numpy(dtype=float), targets.to_numpy(dtype=float),
+                as_traded(again, rebalance_again, symbols), as_traded(targets, rebalance, symbols),
                 rtol=0.0, atol=1e-9, equal_nan=True,
-            ).all(axis=1) & (rebalance_again.to_numpy() == rebalance.to_numpy())
+            ).all(axis=1)
             if not same[: t + 1].all():
                 raise ValueError(
                     f"{strategy.name} looks ahead: its decision for {close.index[same.argmin()].date()} changes when "
                     "only later prices do. It may use prices up to that day's close; random numbers need a fixed seed."
                 )
+    if failure is not None and not answered:
+        raise ValueError(
+            f"{strategy.name} can't be checked for look-ahead: it fails whenever later prices change"
+        ) from failure
 
 
 class Simulator:
