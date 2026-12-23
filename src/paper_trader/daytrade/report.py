@@ -94,9 +94,12 @@ def hold_note(v: Variant, results: dict[str, DayBacktest]) -> str:
         return (f"The SPYM column is valued at the last intraday bar's close, and **without dividends**: this run "
                 f"had no daily {BENCHMARK} prices. Selling it at the end would cost {sale}.")
     divs = ", ".join(f"{usd(bt.hold_dividends)} at {name}" for name, bt in priced)
+    newest = v.daily.index.max()
+    behind = (f" The daily prices stop on {newest:%d %b %Y}: later sessions use the last intraday bar's close, "
+              f"without dividends." if newest < pd.Timestamp(priced[0][1].days[-1]) else "")
     return (f"The SPYM column is valued at each official close and keeps SPYM's dividends after the "
             f"{1 - DIVIDEND_KEPT:.0%} US withholding a TFSA can't recover (converted where the preset converts): "
-            f"{divs}. It is not sold at the end; selling at the last close would cost {sale}.")
+            f"{divs}.{behind} It is not sold at the end; selling at the last close would cost {sale}.")
 
 
 def variant_section(v: Variant, results: dict[str, DayBacktest], cash: float, paths: int) -> str:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -58,6 +60,20 @@ def cache_dir(tmp_path: Path, monkeypatch) -> Path:
     d.mkdir()
     monkeypatch.setenv("PAPER_TRADER_CACHE", str(d))
     return d
+
+
+@pytest.fixture
+def yahoo_down(monkeypatch) -> None:
+    """Every daily download fails: a stand-in takes yfinance's place, so nothing reaches the network."""
+
+    class Ticker:
+        def __init__(self, symbol: str):
+            pass
+
+        def history(self, **kwargs):
+            raise ConnectionError("Yahoo can't be reached")
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=Ticker))
 
 
 def write_cache(cache_dir: Path, **histories: pd.DataFrame) -> None:

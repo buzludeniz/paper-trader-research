@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from paper_trader.data import Prices
+from paper_trader.data import Prices, load_prices
 from paper_trader.engine import Costs
 from paper_trader.paper import DAILY, STATE, TRADES, init_paper, load_state, run_paper, save_state
 
@@ -64,6 +64,33 @@ def test_paper_account_runs_forward_day_by_day(tmp_path):
     assert st.last_date == daily[-1]["date"]
     assert st.account.trades == sum(t["account"] == "strategy" for t in rows(ledger / TRADES))
     assert float(daily[-1]["equity"]) == pytest.approx(st.last_equity, abs=0.01)
+
+
+def test_a_failed_download_makes_the_ledger_wait_and_then_catch_up(tmp_path):
+    """Stepping into a day SPY has no price for would read as "sell SPY", and the ledger never goes back to a day."""
+    closes = {"SPY": 100 * 1.001 ** np.arange(262), "SHV": 100 * 1.0001 ** np.arange(262)}  # the trend rule holds SPY
+    days, failing = 260, []
+
+    def fetch(sym):
+        if sym in failing:
+            raise ConnectionError("Too Many Requests")
+        return history(closes[sym][:days])
+
+    def load(symbols):
+        return load_prices(symbols, adjusted=False, cache_dir=tmp_path / "cache", refresh=True, fetcher=fetch)
+
+    def run():
+        return len(run_paper(tmp_path / "ledger", load, lambda s: None))
+
+    init_paper(tmp_path / "ledger", "sma_cross", {}, 10_000, Costs(), "SPY", load)
+    assert run() == 1
+    days, failing = 261, ["SPY"]  # the next day SHV's download works and SPY's fails
+    assert run() == 0
+    days, failing = 262, ["SHV", "SPY"]  # then both fail, and SHV's cache is a day newer than SPY's
+    assert run() == 0
+    failing = []
+    assert run() == 2
+    assert list(load_state(tmp_path / "ledger").account.positions) == ["SPY"]
 
 
 def test_init_refuses_to_overwrite(tmp_path):

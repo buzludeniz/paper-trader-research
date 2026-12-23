@@ -13,6 +13,7 @@ Each symbol is cached as ``<cache_dir>/<SYMBOL>.csv`` with these columns:
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -23,6 +24,8 @@ from typing import Callable, Iterable
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 COLUMNS = ["Open", "High", "Low", "Close", "AdjClose", "Volume", "Dividends"]
 NEW_YORK = ZoneInfo("America/New_York")
@@ -89,6 +92,11 @@ def _cache_path(symbol: str, cache_dir: Path) -> Path:
     return cache_dir / f"{symbol}.csv"
 
 
+def _read_cache(path: Path, now: datetime | None) -> pd.DataFrame:
+    df = pd.read_csv(path, index_col="Date", parse_dates=["Date"])
+    return drop_unfinished_bar(df[COLUMNS], now)
+
+
 def load_history(
     symbol: str,
     cache_dir: Path | None = None,
@@ -96,12 +104,16 @@ def load_history(
     max_age_hours: float = 12.0,
     fetcher: Fetcher = fetch_yahoo,
     now: datetime | None = None,
+    fallback: bool = True,
 ) -> pd.DataFrame:
     """Return one symbol's daily history, from the local cache when it is fresh enough.
 
     refresh: True re-downloads, False never downloads (cache must exist), and
     "auto" re-downloads when the cache was written before the latest market close,
     or is older than ``max_age_hours``.
+
+    A failed download falls back to the cached prices, however old, with a warning that
+    gives their last date. It is raised when nothing is cached or ``fallback`` is False.
     """
     sym = validate_symbol(symbol)
     cache_dir = Path(cache_dir) if cache_dir else default_cache_dir()
@@ -114,15 +126,25 @@ def load_history(
         stale = age_hours > max_age_hours or mtime < latest_close_moment(now).timestamp()
 
     if refresh is True or (refresh == "auto" and (stale or not path.exists())):
-        df = drop_unfinished_bar(fetcher(sym), now)
+        try:
+            fresh = fetcher(sym)
+        except Exception as exc:  # a rate limit, a network error, no data: all mean "nothing new this time"
+            cached = _read_cache(path, now) if fallback and path.exists() else None
+            if cached is None or cached.empty:
+                raise
+            log.warning("Using the cached daily prices for %s, up to %s: %s: %s",
+                        sym, cached.index[-1].date(), type(exc).__name__, exc)
+            return cached
+        df = drop_unfinished_bar(fresh, now)
         cache_dir.mkdir(parents=True, exist_ok=True)
-        df.to_csv(path, float_format="%.6f")
+        tmp = path.with_suffix(".tmp")  # renamed when complete: a write cut off halfway leaves the old cache whole
+        df.to_csv(tmp, float_format="%.6f")
+        tmp.replace(path)
         return df
 
     if not path.exists():
         raise FileNotFoundError(f"No cached prices for {sym} in {cache_dir}; run `paper-trader fetch {sym}`")
-    df = pd.read_csv(path, index_col="Date", parse_dates=["Date"])
-    return drop_unfinished_bar(df[COLUMNS], now)
+    return _read_cache(path, now)
 
 
 @dataclass
@@ -187,7 +209,27 @@ def load_prices(
     cache_dir: Path | None = None,
     refresh: bool | str = "auto",
     fetcher: Fetcher = fetch_yahoo,
+    fallback: bool = True,
 ) -> Prices:
+    """Several symbols' daily prices, aligned by day.
+
+    When a download fails and an older cache stands in, every symbol stops where that cache
+    stops. A later day would have no price for the failed symbol: a strategy would read that
+    as a signal, and the paper ledger, which never goes back to a day, would trade on it.
+    """
     syms = sorted({validate_symbol(s) for s in symbols})
-    histories = {s: load_history(s, cache_dir=cache_dir, refresh=refresh, fetcher=fetcher) for s in syms}
+    failed: list[str] = []
+
+    def noted(sym: str) -> pd.DataFrame:
+        try:
+            return fetcher(sym)
+        except Exception:
+            failed.append(sym)
+            raise
+
+    histories = {s: load_history(s, cache_dir=cache_dir, refresh=refresh, fetcher=noted, fallback=fallback)
+                 for s in syms}
+    if failed:
+        end = min(histories[s].index[-1] for s in failed)
+        histories = {s: h.loc[:end] for s, h in histories.items()}
     return Prices.from_histories(histories, adjusted=adjusted)
