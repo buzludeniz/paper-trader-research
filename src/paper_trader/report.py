@@ -10,7 +10,7 @@ from typing import Sequence
 import pandas as pd
 
 from .data import Prices
-from .engine import BacktestResult, Costs, run_backtest
+from .engine import CIBC_INVESTORS_EDGE_FEE, BacktestResult, Costs, run_backtest
 from .metrics import Summary, summarize, yearly_returns
 from .strategies import BuyAndHold, Strategy
 
@@ -36,6 +36,10 @@ class Comparison:
     before_costs: Summary
     benchmark: Summary
     benchmark_result: BacktestResult
+
+    @property
+    def benchmark_label(self) -> str:
+        return f"Buy and hold {self.benchmark_result.strategy.symbols[0]}"
 
 
 def compare(
@@ -84,7 +88,7 @@ def _summary_table(comps: Sequence[Comparison]) -> list[str]:
     lines = [
         "| Strategy | End value | Total return | Per year | Per year before costs | vs buy-and-hold, per year | Worst drop | Trades | Fees paid |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
-        f"| **Buy and hold SPY** (benchmark) | {money(b.end_value)} | {pct(b.total_return)} | {pct(b.cagr)} | {pct(b.cagr)} | — | {pct(b.max_drawdown)} | {b.trades} | ${b.fees:,.2f} |",
+        f"| **{comps[0].benchmark_label}** (benchmark) | {money(b.end_value)} | {pct(b.total_return)} | {pct(b.cagr)} | {pct(b.cagr)} | — | {pct(b.max_drawdown)} | {b.trades} | ${b.fees:,.2f} |",
     ]
     for c in comps:
         s, g = c.summary, c.before_costs
@@ -97,7 +101,7 @@ def _summary_table(comps: Sequence[Comparison]) -> list[str]:
 
 def _yearly_table(comps: Sequence[Comparison]) -> list[str]:
     bench = comps[0]
-    cols = {"Buy and hold SPY": yearly_returns(bench.benchmark_result.equity, bench.result.initial_cash)}
+    cols = {bench.benchmark_label: yearly_returns(bench.benchmark_result.equity, bench.result.initial_cash)}
     for c in comps:
         cols[c.result.strategy.name] = yearly_returns(c.result.equity, c.result.initial_cash)
     table = pd.DataFrame(cols)
@@ -116,7 +120,7 @@ def _yearly_table(comps: Sequence[Comparison]) -> list[str]:
 def _drawdown_lines(comps: Sequence[Comparison]) -> list[str]:
     lines = ["| Strategy | Worst drop | From the high on | To the low on | Back to the high on |", "|---|---:|---|---|---|"]
     b = comps[0].benchmark
-    lines.append(f"| Buy and hold SPY | {pct(b.max_drawdown)} | {day(b.drawdown_peak)} | {day(b.drawdown_trough)} | {day(b.drawdown_recovered)} |")
+    lines.append(f"| {comps[0].benchmark_label} | {pct(b.max_drawdown)} | {day(b.drawdown_peak)} | {day(b.drawdown_trough)} | {day(b.drawdown_recovered)} |")
     for c in comps:
         s = c.summary
         lines.append(f"| {c.result.strategy.name} | {pct(s.max_drawdown)} | {day(s.drawdown_peak)} | {day(s.drawdown_trough)} | {day(s.drawdown_recovered)} |")
@@ -132,7 +136,7 @@ def _chart(comps: Sequence[Comparison], path: Path) -> bool:
     except ImportError:
         return False
     fig, ax = plt.subplots(figsize=(9, 4.5), dpi=120)
-    ax.plot(comps[0].benchmark_result.equity, label="Buy and hold SPY (benchmark)", color="black", linewidth=2)
+    ax.plot(comps[0].benchmark_result.equity, label=f"{comps[0].benchmark_label} (benchmark)", color="black", linewidth=2)
     for c in comps:
         ax.plot(c.result.equity, label=f"{c.result.strategy.name} (example)", linewidth=1.2)
     ax.set_yscale("log")
@@ -143,7 +147,7 @@ def _chart(comps: Sequence[Comparison], path: Path) -> bool:
     ax.yaxis.set_major_formatter(dollars)
     ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: ""))
     ax.set_ylabel("Account value, USD (log scale)")
-    ax.set_title("Simulated growth of $10,000 after fees and slippage")
+    ax.set_title(f"Simulated growth of {money(comps[0].result.initial_cash)} after fees and slippage")
     ax.grid(True, which="both", alpha=0.3)
     ax.legend(loc="upper left", fontsize=8)
     fig.tight_layout()
@@ -160,7 +164,7 @@ def build_report(
     cash: float = 10_000.0,
     start: str = "2007-01-01",
     recent_years: int = 10,
-    capital_levels: Sequence[float] = (5_000, 10_000, 50_000),
+    capital_levels: Sequence[float] | None = None,
     benchmark: str = "SPY",
     chart_path: Path | None = None,
     chart_link: str | None = None,
@@ -174,6 +178,9 @@ def build_report(
         all_comps[label] = [compare(s, prices, costs, cash, w_start, None, benchmark) for s in strategies]
 
     full = all_comps["Full period"]
+    fee = f"${costs.fee_per_trade:.2f} per trade"
+    fee_note = " (CIBC Investor's Edge online price)" if costs.fee_per_trade == CIBC_INVESTORS_EDGE_FEE else ""
+    benchmark_note = " (an S&P 500 ETF)" if benchmark == "SPY" else ""
     out: list[str] = []
     out += [
         "# Sample backtest report",
@@ -185,13 +192,13 @@ def build_report(
         "## Settings",
         "",
         f"- Starting cash: {money(cash)} (USD), whole shares only, leftover cash earns 0%.",
-        f"- Fee: ${costs.fee_per_trade:.2f} per trade (CIBC Investor's Edge online price). "
+        f"- Fee: {fee}{fee_note}. "
         f"Slippage: {costs.slippage:.2%} worse than the open on every fill. "
         f"Trims and top-ups under {money(costs.min_order_value)} are skipped.",
         "- A strategy decides on a day's close; its trades fill at the next day's open.",
         "- Prices: Yahoo Finance daily data via `yfinance` (no account or key), adjusted so dividends are reinvested "
         "for every strategy and the benchmark alike.",
-        f"- Benchmark: buy {benchmark} (an S&P 500 ETF) on the first day and hold it, paying the same fee and slippage.",
+        f"- Benchmark: buy {benchmark}{benchmark_note} on the first day and hold it, paying the same fee and slippage.",
         "- Not modelled: currency conversion from CAD, taxes, the 15% US tax withheld on dividends, and the cost "
         "of your time.",
         "",
@@ -216,7 +223,7 @@ def build_report(
         out.append("")
 
     if chart_path is not None and _chart(full, chart_path):
-        out += ["## Growth of $10,000, full period", "", f"![Account value over time]({chart_link or chart_path.name})", ""]
+        out += [f"## Growth of {money(cash)}, full period", "", f"![Account value over time]({chart_link or chart_path.name})", ""]
 
     out += ["## Year by year, full period", ""]
     out += _yearly_table(full)
@@ -227,12 +234,15 @@ def build_report(
     out += [
         "## Does the starting amount matter?",
         "",
-        "The fee is a flat $6.95 per trade, so it costs a small account more, as a share of the money, than a large one. "
-        "Each cell is the strategy's yearly return minus buy-and-hold's over the full period.",
+        (f"The fee is a flat {fee}, so it costs a small account more, as a share of the money, than a large one. "
+         if costs.fee_per_trade else "")
+        + "Each cell is the strategy's yearly return minus buy-and-hold's over the full period.",
         "",
         "| Starting cash | " + " | ".join(s.name for s in strategies) + " |",
         "|---:|" + "---:|" * len(strategies),
     ]
+    if capital_levels is None:
+        capital_levels = sorted({5_000, cash, 50_000})  # a small account, this one and a large one
     for level in capital_levels:
         cells = []
         for strat in strategies:

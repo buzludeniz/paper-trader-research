@@ -156,7 +156,7 @@ the simulated trades, the account values and the resampled paths, not Yahoo's ra
 - **The plan wasn't entirely blind.** Variant A's result over the whole window had been seen before the plan was
   written. B to E had not.
 - **The code could be wrong.** The accounting is checked against a day worked out by hand, to the cent, at each
-  preset, and the suite has 188 tests. That narrows the room for bugs but doesn't close it.
+  preset, and the suite has 190 tests. That narrows the room for bugs but doesn't close it.
 
 ## How to reproduce
 
