@@ -5,7 +5,8 @@ The choices behind the simulator and the reports, and why each was made.
 - **Prices from Yahoo through yfinance**, cached in `data/cache/` (gitignored). Stooq shows a bot check, which isn't
   bypassed. On a rate limit or fetch error the run logs it and uses the cache. Daily prices then end, for every symbol,
   where that cache ends: a day without one symbol's price would read as a signal, and the paper ledger never goes back
-  to a day. `paper-trader fetch` is only the download, so it reports the error instead.
+  to a day. `paper-trader fetch` is only the download, so it reports the error instead. `paper-trader oos` has a fixed
+  test period, so it stops with an error when a cache ends before that period does.
 - **Fills at the next bar's open**, with slippage of 0.05% or 1¢ a share, whichever is more, and each preset's fee and
   conversion on every trade. When one bar reaches both the stop and the target, the stop counts first. A daily rule's
   sales come first, then its buys: the largest weight first, equal weights by name.

@@ -17,9 +17,10 @@ from datetime import date, datetime
 import pandas as pd
 
 from ..data import NEW_YORK, load_history
+from . import market_hours
 from .backtest import BENCHMARK, WATCHLIST, DayBacktest, run_day_backtest, scale_prices
 from .fees import FREE, PRESETS, FeePreset, size_trade
-from .intraday import closed_sessions, load_many
+from .intraday import bar_end, closed_sessions, load_many
 from .orb import OrbParams
 
 TRAIN = (date(2024, 1, 3), date(2025, 6, 30))
@@ -150,18 +151,44 @@ def run(inp: Inputs) -> Result:
                   inp.scale)
 
 
+def check_prices_reach_the_end(hourly: dict[str, pd.DataFrame], daily: dict[str, pd.DataFrame]) -> None:
+    """Raise an error if a symbol's prices stop before the test period does, or are missing.
+
+    That happens when a download fails and older saved prices stand in. The hold would lose later dividends, a rule or
+    baseline G would sit out the last sessions, and SPYM's scale would come from another day: not the plan's test.
+    """
+    close = pd.Timestamp(market_hours.session_close(TEST[1]))
+    short = []
+    for s in [*WATCH60, "SPY"]:
+        end = bar_end(hourly[s].index[-1], 60) if s in hourly and len(hourly[s]) else None
+        if end is None or end < close:
+            short.append(f"{s} hourly ({'none' if end is None else f'to {end:%d %b %Y, %H:%M}'})")
+    for s, df in daily.items():
+        if df.empty or df.index[-1].date() < TEST[1]:
+            short.append(f"{s} daily ({'none' if df.empty else f'to {df.index[-1]:%d %b %Y}'})")
+    if short:
+        raise ValueError(
+            f"No out-of-sample report: the test period runs to the close of {TEST[1]:%d %b %Y}, and these prices stop "
+            f"earlier: {', '.join(short)}. Run it again without --offline when Yahoo can be reached."
+        )
+
+
 def load_inputs(refresh: bool | str = "auto", loader=None, daily_loader=None, now: datetime | None = None) -> Inputs:
-    """The cached 60-minute bars and daily prices (downloading only what is missing or stale)."""
+    """The cached 60-minute bars and daily prices (downloading only what is missing or stale).
+
+    They must all reach the end of the test period: see check_prices_reach_the_end.
+    """
     loader = loader or load_many
     daily_loader = daily_loader or load_history
     now = now or datetime.now(NEW_YORK)
     bars = closed_sessions(loader(WATCH60, "60m", refresh=refresh), now)
-    spy60 = closed_sessions(loader(["SPY"], "60m", refresh=refresh), now)["SPY"]
+    spy60 = closed_sessions(loader(["SPY"], "60m", refresh=refresh), now)
     spy_daily = daily_loader("SPY", refresh=refresh)
     spym_daily = daily_loader(BENCHMARK, refresh=refresh)
+    check_prices_reach_the_end(bars | spy60, {"SPY": spy_daily, BENCHMARK: spym_daily})
     both = spy_daily.index.intersection(spym_daily.index)
     scale = float(spym_daily.at[both[-1], "Close"]) / float(spy_daily.at[both[-1], "Close"])
-    bars[BENCHMARK] = scale_prices(spy60, scale)
+    bars[BENCHMARK] = scale_prices(spy60["SPY"], scale)
     return Inputs(bars, scale_prices(spy_daily, scale), spy_daily, scale)
 
 

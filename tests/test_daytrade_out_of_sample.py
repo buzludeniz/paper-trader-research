@@ -8,10 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from paper_trader.cli import main
 from paper_trader.daytrade import out_of_sample as oos
 from paper_trader.daytrade.backtest import run_day_backtest
 from paper_trader.daytrade.fees import PRESETS
 
+from .conftest import history, write_cache
 from .daytrade_helpers import breakout_day, flat_day
 
 PLAN = Path(__file__).resolve().parents[1] / "reports" / "out-of-sample-plan.md"
@@ -84,3 +86,58 @@ def test_sitting_out_a_session_means_no_trade_there_and_the_same_hold():
     assert [t.day for t in every.trades] == days and [t.day for t in some.trades] == [days[1]]
     assert np.isnan(some.rule_returns.iloc[0]) and not np.isnan(some.rule_returns.iloc[1])
     assert some.hold_equity.tolist() == every.hold_equity.tolist()
+
+
+@pytest.fixture
+def saved(cache_dir) -> Path:
+    """A cache for oos: three sessions of the training period and the last three of the test period."""
+    days = [date(2025, 6, d) for d in (26, 27, 30)] + [date(2026, 11, d) for d in (25, 27, 30)]
+    (cache_dir / "intraday").mkdir()
+    for sym in [*oos.WATCH60, "SPY"]:
+        bars = pd.concat([flat_day(d, n=4 if d.day == 27 and d.month == 11 else 7, minutes=60) for d in days])
+        bars.to_csv(cache_dir / "intraday" / f"{sym}_60m.csv")
+    closes = np.linspace(500, 700, len(pd.bdate_range("2025-05-01", "2026-11-30")))
+    write_cache(cache_dir, SPY=history(closes, "2025-05-01"), SPYM=history(closes / 8, "2025-05-01"))
+    return cache_dir
+
+
+def cut(path: Path, rows: int) -> None:
+    path.write_text("".join(path.read_text().splitlines(keepends=True)[:-rows]))
+
+
+def test_prices_that_reach_the_end_of_the_test_period_make_a_report(saved, tmp_path):
+    out = tmp_path / "oos.md"
+    assert main(["oos", "--offline", "--out", str(out)]) == 0
+    assert "to 30 Nov 2026, 3 sessions" in out.read_text()
+
+
+@pytest.mark.parametrize("name, rows, says", [
+    ("SPY.csv", 1, "SPY daily (to 27 Nov 2026)"),
+    ("SPYM.csv", 6, "SPYM daily (to 20 Nov 2026)"),
+    ("intraday/F_60m.csv", 7, "F hourly (to 27 Nov 2026, 13:00)"),
+    ("intraday/SPY_60m.csv", 3, "SPY hourly (to 30 Nov 2026, 13:30)"),  # saved while the market was open
+])
+def test_prices_that_end_before_the_test_period_does_make_no_report(saved, tmp_path, name, rows, says):
+    """The hold, the pick and SPYM's scale would all follow from other days than the plan's."""
+    out = tmp_path / "oos.md"
+    out.write_text("the last good report")
+    cut(saved / name, rows)
+    with pytest.raises(ValueError, match="30 Nov 2026") as stop:
+        main(["oos", "--offline", "--out", str(out)])
+    assert f": {says}." in str(stop.value)  # it names these prices and no others
+    assert out.read_text() == "the last good report"
+
+
+@pytest.mark.parametrize("sym", ["NIO", "SPY"])
+def test_a_symbol_without_hourly_bars_makes_no_report(saved, tmp_path, sym):
+    (saved / "intraday" / f"{sym}_60m.csv").unlink()
+    with pytest.raises(ValueError, match=rf": {sym} hourly \(none\)\."):
+        main(["oos", "--offline", "--out", str(tmp_path / "oos.md")])
+
+
+def test_a_failed_download_with_old_saved_prices_makes_no_report(saved, yahoo_down):
+    cut(saved / "SPY.csv", 6)
+    cut(saved / "SPYM.csv", 6)
+    hourly = lambda symbols, interval, refresh: oos.load_many(symbols, interval, refresh=False)  # noqa: E731
+    with pytest.raises(ValueError, match=r": SPY daily \(to 20 Nov 2026\), SPYM daily \(to 20 Nov 2026\)\."):
+        oos.load_inputs(refresh=True, loader=hourly)
