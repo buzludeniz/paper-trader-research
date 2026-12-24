@@ -1,6 +1,8 @@
 """The preregistered out-of-sample test follows its plan, and its pieces add up by hand. No network."""
 
+import sys
 from datetime import date
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +11,7 @@ import pandas as pd
 import pytest
 
 from paper_trader.cli import main
+from paper_trader.data import load_history
 from paper_trader.daytrade import out_of_sample as oos
 from paper_trader.daytrade.backtest import run_day_backtest
 from paper_trader.daytrade.fees import PRESETS
@@ -128,6 +131,22 @@ def test_prices_that_end_before_the_test_period_does_make_no_report(saved, tmp_p
     assert out.read_text() == "the last good report"
 
 
+def test_the_check_passes_only_prices_that_reach_the_last_close():
+    """Each symbol cut at each of its bars around the end of the period, while the others go on after it."""
+    sessions = [(date(2026, 11, 27), 4), (date(2026, 11, 30), 7), (date(2026, 12, 1), 7)]
+    hourly = pd.concat([flat_day(d, n=n, minutes=60) for d, n in sessions])
+    bars = dict.fromkeys([*oos.WATCH60, "SPY"], hourly)
+    days = dict.fromkeys(["SPY", "SPYM"], history(np.full(30, 5.0), "2026-11-02"))
+    cuts = [(f"{s} hourly", bars | {s: hourly[:n]}, days, n >= 4 + 7) for s in bars for n in range(len(hourly) + 1)]
+    cuts += [(f"{s} daily", bars, days | {s: df[:n]}, n >= 21) for s, df in days.items() for n in range(len(df) + 1)]
+    for what, b, d, whole in cuts:  # 30 Nov is the 21st weekday of the month
+        if whole:
+            oos.check_prices_reach_the_end(b, d)
+        else:
+            with pytest.raises(ValueError, match=rf"stop earlier: {what} \([^()]*\)\. "):
+                oos.check_prices_reach_the_end(b, d)
+
+
 @pytest.mark.parametrize("sym", ["NIO", "SPY"])
 def test_a_symbol_without_hourly_bars_makes_no_report(saved, tmp_path, sym):
     (saved / "intraday" / f"{sym}_60m.csv").unlink()
@@ -141,3 +160,24 @@ def test_a_failed_download_with_old_saved_prices_makes_no_report(saved, yahoo_do
     hourly = lambda symbols, interval, refresh: oos.load_many(symbols, interval, refresh=False)  # noqa: E731
     with pytest.raises(ValueError, match=r": SPY daily \(to 20 Nov 2026\), SPYM daily \(to 20 Nov 2026\)\."):
         oos.load_inputs(refresh=True, loader=hourly)
+
+
+def test_the_advice_in_the_error_leads_to_a_report(saved, tmp_path, monkeypatch):
+    """Short prices saved a moment ago count as fresh: without --refresh, Yahoo isn't asked again."""
+    whole = {s: load_history(s, refresh=False).rename(columns={"AdjClose": "Adj Close"}) for s in ("SPY", "SPYM")}
+
+    class Ticker:
+        def __init__(self, symbol: str):
+            self.symbol = symbol
+
+        def history(self, interval, **kwargs):
+            return whole[self.symbol] if interval == "1d" else flat_day(date(2026, 11, 30), n=7, minutes=60)
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=Ticker))
+    monkeypatch.setattr(oos, "load_many", partial(oos.load_many, pause=0))
+    cut(saved / "SPY.csv", 6)
+    out = tmp_path / "oos.md"
+    with pytest.raises(ValueError, match="Run it again with --refresh when Yahoo can be reached"):
+        main(["oos", "--out", str(out)])
+    assert main(["oos", "--refresh", "--out", str(out)]) == 0
+    assert "to 30 Nov 2026, 3 sessions" in out.read_text()

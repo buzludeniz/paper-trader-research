@@ -156,7 +156,7 @@ the simulated trades, the account values and the resampled paths, not Yahoo's ra
 - **The plan wasn't entirely blind.** Variant A's result over the whole window had been seen before the plan was
   written. B to E had not.
 - **The code could be wrong.** The accounting is checked against a day worked out by hand, to the cent, at each
-  preset, and the suite has 214 tests. That narrows the room for bugs but doesn't close it.
+  preset, and the suite has 216 tests. That narrows the room for bugs but doesn't close it.
 
 ## How to reproduce
 
@@ -190,7 +190,7 @@ The tests use made-up prices and need no network. The three commands download fr
 `--offline` to use only the cache. Yahoo keeps 60 days of 30-minute bars and about 730 sessions of hourly bars, so a
 later run sees a later window and gets different numbers. The figures above came from a cache made on 30 Nov 2026.
 `oos` prints how many sessions each period actually had. If any of its prices end before the test period does, it stops
-with an error and writes no report.
+with an error and writes no report; `--refresh` downloads them again.
 
 ## Also in the repo
 

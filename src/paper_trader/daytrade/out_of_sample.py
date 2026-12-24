@@ -169,7 +169,7 @@ def check_prices_reach_the_end(hourly: dict[str, pd.DataFrame], daily: dict[str,
     if short:
         raise ValueError(
             f"No out-of-sample report: the test period runs to the close of {TEST[1]:%d %b %Y}, and these prices stop "
-            f"earlier: {', '.join(short)}. Run it again without --offline when Yahoo can be reached."
+            f"earlier: {', '.join(short)}. Run it again with --refresh when Yahoo can be reached."
         )
 
 
