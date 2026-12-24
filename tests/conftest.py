@@ -79,3 +79,15 @@ def yahoo_down(monkeypatch) -> None:
 def write_cache(cache_dir: Path, **histories: pd.DataFrame) -> None:
     for sym, df in histories.items():
         df.to_csv(cache_dir / f"{sym}.csv")
+
+
+def save_in_between(monkeypatch, other) -> None:
+    """The next file to be saved is written, then ``other`` runs, and only then does the file get its name."""
+    rename = Path.replace
+
+    def late(self, target):
+        monkeypatch.setattr(Path, "replace", rename)
+        other()
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "replace", late)

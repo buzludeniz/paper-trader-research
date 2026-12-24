@@ -14,7 +14,7 @@ from paper_trader.data import (
     validate_symbol,
 )
 
-from .conftest import history
+from .conftest import history, save_in_between
 
 
 @pytest.mark.parametrize("sym", ["SPY", "agg", "BRK-B", " qqq "])
@@ -92,6 +92,17 @@ def test_a_write_cut_off_halfway_leaves_the_old_cache_whole(tmp_path, monkeypatc
     with pytest.raises(OSError):
         load_history("SPY", cache_dir=tmp_path, fetcher=lambda sym: history([100, 101, 102, 103]), refresh=True)
     assert (tmp_path / "SPY.csv").read_text() == before
+    assert [f.name for f in tmp_path.iterdir()] == ["SPY.csv"]
+
+
+def test_two_commands_may_save_the_same_symbol_at_once(tmp_path, monkeypatch):
+    def save():
+        return load_history("SPY", cache_dir=tmp_path, fetcher=lambda sym: history([100, 101, 102]), refresh=True)
+
+    save_in_between(monkeypatch, save)
+    saved = save()
+    pd.testing.assert_frame_equal(load_history("SPY", cache_dir=tmp_path, refresh=False), saved, check_freq=False)
+    assert [f.name for f in tmp_path.iterdir()] == ["SPY.csv"]
 
 
 def test_unfinished_bar_is_dropped_while_market_open():

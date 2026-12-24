@@ -17,6 +17,7 @@ from paper_trader.daytrade.intraday import (
     stamp,
 )
 
+from .conftest import save_in_between
 from .daytrade_helpers import flat_day, ny
 
 DAY = date(2026, 11, 30)
@@ -53,6 +54,17 @@ def test_cache_merges_new_bars_with_old_ones(tmp_path):
     assert len(calls) == 2
     assert len(later) == 7 + 13  # the old day survived although the new download lacks it
     assert later.index.tz is not None and str(later.index.tz) == "America/New_York"
+
+
+@pytest.mark.parametrize("name, save", [
+    ("intraday/F_30m.csv", lambda d, now: load_bars("F", "30m", d, True, now, lambda s, i: flat_day(DAY))),
+    ("news/F.json", lambda d, now: load_news("F", d, now, lambda s: [_headline("A", "2026-11-30T13:00:00Z")])),
+])
+def test_two_commands_may_save_the_same_symbol_at_once(tmp_path, monkeypatch, name, save):
+    now = ny(2026, 11, 30, 17, 0)
+    save_in_between(monkeypatch, lambda: save(tmp_path, now))
+    assert len(save(tmp_path, now))
+    assert [f.relative_to(tmp_path).as_posix() for f in tmp_path.rglob("*.*")] == [name]
 
 
 def test_offline_without_a_cache_fails(tmp_path):
