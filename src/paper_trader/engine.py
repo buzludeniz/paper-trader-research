@@ -251,7 +251,8 @@ class Simulator:
             acct.positions[sym] = held - n
             fills.append(self._record(date, sym, "SELL", n, px, fee, n * tradable[sym] * slip))
 
-        for sym in sorted(desired, key=lambda s: -targets.get(s, 0.0)):
+        # The largest weight first, equal ones by name: the last to buy gets the cash that is left.
+        for sym in sorted(desired, key=lambda s: (-targets.get(s, 0.0), s)):
             held = acct.positions.get(sym, 0)
             n = desired[sym] - held
             if n <= 0:

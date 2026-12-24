@@ -7,7 +7,8 @@ The choices behind the simulator and the reports, and why each was made.
   where that cache ends: a day without one symbol's price would read as a signal, and the paper ledger never goes back
   to a day. `paper-trader fetch` is only the download, so it reports the error instead.
 - **Fills at the next bar's open**, with slippage of 0.05% or 1¢ a share, whichever is more, and each preset's fee and
-  conversion on every trade. When one bar reaches both the stop and the target, the stop counts first.
+  conversion on every trade. When one bar reaches both the stop and the target, the stop counts first. A daily rule's
+  sales come first, then its buys: the largest weight first, equal weights by name.
 - **The hold uses official prices.** It buys at the first official daily open, not the first bar's open, and is valued
   at each official close, not the last intraday bar.
 - **Dividends** are paid on the ex-date to shares held the night before, after 15% US withholding (what a TFSA can't
