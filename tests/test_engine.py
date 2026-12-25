@@ -53,6 +53,15 @@ def test_small_rebalances_are_skipped():
     assert len(r.fills) == 2
 
 
+def test_buys_of_equal_weight_go_by_name():
+    """The cash runs out at the last buy, so another order would leave the account with other shares."""
+    names = ["XLF", "AGG", "SPY", "T", "QQQ", "F", "SHV", "PFE"]
+    prices = prices_of(**{s: np.full(5, 10.0) for s in names})
+    r = run_backtest(MonthlyRebalance({s: 1 / 8 for s in names}), prices, Costs(slippage=0.01), cash=10_000)
+    assert [f.symbol for f in r.fills] == sorted(names)
+    assert [f.shares for f in r.fills] == [125] * 7 + [109]
+
+
 @pytest.mark.parametrize("name", sorted(REGISTRY))
 def test_no_look_ahead(name, walk_prices):
     """Weights for day t must not change when later days are removed."""

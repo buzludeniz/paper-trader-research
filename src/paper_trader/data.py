@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -92,6 +93,20 @@ def _cache_path(symbol: str, cache_dir: Path) -> Path:
     return cache_dir / f"{symbol}.csv"
 
 
+def save_whole(path: Path, write: Callable[[Path], object]) -> None:
+    """Save a file by writing another one and renaming it: a write cut off halfway leaves the old file whole.
+
+    Each save writes to a name of its own, because two commands may save the same symbol at the same moment.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        write(tmp)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _read_cache(path: Path, now: datetime | None) -> pd.DataFrame:
     df = pd.read_csv(path, index_col="Date", parse_dates=["Date"])
     return drop_unfinished_bar(df[COLUMNS], now)
@@ -136,10 +151,7 @@ def load_history(
                         sym, cached.index[-1].date(), type(exc).__name__, exc)
             return cached
         df = drop_unfinished_bar(fresh, now)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")  # renamed when complete: a write cut off halfway leaves the old cache whole
-        df.to_csv(tmp, float_format="%.6f")
-        tmp.replace(path)
+        save_whole(path, lambda tmp: df.to_csv(tmp, float_format="%.6f"))
         return df
 
     if not path.exists():

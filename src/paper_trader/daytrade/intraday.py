@@ -24,7 +24,7 @@ from typing import Callable
 
 import pandas as pd
 
-from ..data import NEW_YORK, default_cache_dir, validate_symbol
+from ..data import NEW_YORK, default_cache_dir, save_whole, validate_symbol
 from . import market_hours
 
 log = logging.getLogger(__name__)
@@ -156,10 +156,7 @@ def load_bars(
         merged = fresh if cached is None else pd.concat([cached, fresh])
         merged = merged[~merged.index.duplicated(keep="last")].sort_index()
         merged = drop_unfinished(merged, minutes, now)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        merged.to_csv(tmp, float_format="%.6f", date_format="%Y-%m-%dT%H:%M:%S%z")
-        tmp.replace(path)
+        save_whole(path, lambda tmp: merged.to_csv(tmp, float_format="%.6f", date_format="%Y-%m-%dT%H:%M:%S%z"))
         # The cache's age is read on the same clock as ``now`` (the real one outside tests).
         os.utime(path, (now.timestamp(), now.timestamp()))
         return merged
@@ -309,10 +306,7 @@ def load_news(
     if offline:
         return []
     items = merge_news(cached["items"] if cached else [], fetcher(sym))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"fetched": now.isoformat(), "items": items}, indent=1))
-    tmp.replace(path)
+    save_whole(path, lambda tmp: tmp.write_text(json.dumps({"fetched": now.isoformat(), "items": items}, indent=1)))
     return items
 
 
